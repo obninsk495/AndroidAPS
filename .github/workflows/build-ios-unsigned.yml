@@ -1,0 +1,83 @@
+# Собирает неподписанный AAPSClient.ipa для установки через Sideloadly с бесплатным Apple ID.
+# Положить в форке по пути .github/workflows/build-ios-unsigned.yml
+# Запуск: вкладка Actions -> "Build iOS client (unsigned)" -> Run workflow.
+# Готовый файл: внизу страницы запуска, раздел Artifacts -> AAPSClient-ipa.
+
+name: Build iOS client (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Ветка или тег AAPS (та же версия, что на телефоне ребёнка)"
+        required: true
+        default: "master"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Load jdk version
+        run: |
+          JAVA_VERSION=$(jq -r '.default' .github/jdk-map.json)
+          echo "JAVA_VERSION=$JAVA_VERSION" >> $GITHUB_ENV
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: gradle
+
+      - name: Cache Kotlin/Native
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
+
+      - name: Generate version numbers
+        run: ./gradlew --console=plain --no-daemon :ios:shell:generateIosVersionXcconfig
+
+      - name: Build (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/app/AAPSClient.xcodeproj \
+            -scheme AAPSClient \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/AAPSClient.xcarchive" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive | tee archive.log
+
+      - name: Package .ipa
+        run: |
+          APP=$(find "$RUNNER_TEMP/AAPSClient.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
+          test -n "$APP" || { echo "::error::.app not found in archive"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/AAPSClient-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/AAPSClient-unsigned.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AAPSClient-ipa
+          path: AAPSClient-unsigned.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: archive.log
