@@ -47,7 +47,7 @@ jobs:
           restore-keys: konan-${{ runner.os }}-
 
       - name: Generate version numbers
-        run: ./gradlew --console=plain --no-daemon :ios:shell:generateIosVersionXcconfig
+        run: CI= ./gradlew --console=plain --no-daemon :ios:shell:generateIosVersionXcconfig
 
       - name: Build (no signing)
         run: |
