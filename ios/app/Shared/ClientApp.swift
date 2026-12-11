@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import UserNotifications
 import AapsShared
 
 /// The app shell, built once into both AAPSClient and AAPSClient2.
@@ -25,6 +26,11 @@ struct ClientApp: App {
     init() {
         CrashlyticsCrashReporter.start()
         BackgroundKeepAlive.shared.install()
+        // Fork addition: ask for notification permission at first launch. The Kotlin side asks only when
+        // the first notification is posted, so until an alarm fires the app is missing from iOS settings.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            NSLog("Notification permission granted=\(granted)")
+        }
     }
 
     var body: some SwiftUI.Scene {
@@ -91,25 +97,43 @@ final class BackgroundKeepAlive {
 
     private init() {}
 
+    private var watchdog: Timer?
+
+    /// Starts the silent loop at launch and keeps it running for the life of the process.
+    ///
+    /// The first version only started it from `didEnterBackground` and stopped it on return. iOS
+    /// does not reliably let an app *begin* playback once it is already on its way to the
+    /// background, so the loop never ran and the app was suspended as before. LoopFollow and
+    /// xDrip4iOS play continuously for the same reason. The loop is silent and mixed with other
+    /// audio, so playing it in the foreground as well costs nothing audible.
     func install() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.start()
-        })
-        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.stop()
-        })
+        for name in [UIApplication.didEnterBackgroundNotification,
+                     UIApplication.willEnterForegroundNotification,
+                     UIApplication.didBecomeActiveNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.start()
+            })
+        }
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             self?.handleInterruption(note)
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             self?.player = nil
-            self?.restartIfInBackground()
+            self?.start()
         })
+        // An alarm sound reconfigures the shared audio session; check now and then that the loop
+        // is still playing and restart it if not.
+        watchdog = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.start()
+        }
+        start()
     }
 
     private func start() {
+        // Leave a playing loop alone, so a periodic check never reconfigures the session under an alarm.
+        if player?.isPlaying == true { return }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -135,19 +159,11 @@ final class BackgroundKeepAlive {
         }
     }
 
-    private func stop() {
-        player?.stop()
-    }
-
-    private func restartIfInBackground() {
-        if UIApplication.shared.applicationState != .active { start() }
-    }
-
     private func handleInterruption(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         // After a call, Siri or another app's audio, iOS does not resume the player by itself.
-        if type == .ended { restartIfInBackground() }
+        if type == .ended { start() }
     }
 
     /// One second of 8 kHz, 16-bit mono silence as a WAV file, built in memory.
