@@ -1,4 +1,6 @@
 import SwiftUI
+import AVFoundation
+import UIKit
 import AapsShared
 
 /// The app shell, built once into both AAPSClient and AAPSClient2.
@@ -22,6 +24,7 @@ struct ClientApp: App {
     /// reporting, not no app.
     init() {
         CrashlyticsCrashReporter.start()
+        BackgroundKeepAlive.shared.install()
     }
 
     var body: some SwiftUI.Scene {
@@ -63,5 +66,111 @@ struct ShellView: View {
     var body: some View {
         AapsAppView()
             .ignoresSafeArea()
+    }
+}
+
+/// Keeps the client running while it is in the background (fork addition).
+///
+/// iOS suspends an app a few seconds after it leaves the screen. For a follower that is fatal: the
+/// Nightscout socket closes, so Nightscout's own alarms (high, low, urgent, forecast, stale data,
+/// loop not running, pump and uploader battery) never reach the phone until someone opens the app.
+///
+/// While in the background this loops one second of silence through `AVAudioPlayer`, on category
+/// `playback` with `mixWithOthers`, so it neither makes a sound nor stops music or a call. iOS keeps
+/// a playing app alive (Info.plist `UIBackgroundModes` = `audio`), so the socket stays open and
+/// `IosAlarmSoundPlayer` can ring when an alarm arrives. xDrip4iOS and LoopFollow use the same method.
+///
+/// Limits: it does not survive the app being swiped away in the app switcher or a phone restart, and
+/// iOS may still end it under heavy memory pressure. It costs some battery.
+final class BackgroundKeepAlive {
+
+    static let shared = BackgroundKeepAlive()
+
+    private var player: AVAudioPlayer?
+    private var observers: [NSObjectProtocol] = []
+
+    private init() {}
+
+    func install() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.start()
+        })
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.stop()
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            self?.handleInterruption(note)
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.player = nil
+            self?.restartIfInBackground()
+        })
+    }
+
+    private func start() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            NSLog("BackgroundKeepAlive: audio session error: \(error.localizedDescription)")
+        }
+        if player == nil {
+            do {
+                let created = try AVAudioPlayer(data: BackgroundKeepAlive.silentWav())
+                created.numberOfLoops = -1
+                created.volume = 1.0
+                created.prepareToPlay()
+                player = created
+            } catch {
+                NSLog("BackgroundKeepAlive: cannot create player: \(error.localizedDescription)")
+                return
+            }
+        }
+        if player?.isPlaying != true {
+            let started = player?.play() ?? false
+            NSLog("BackgroundKeepAlive: started=\(started)")
+        }
+    }
+
+    private func stop() {
+        player?.stop()
+    }
+
+    private func restartIfInBackground() {
+        if UIApplication.shared.applicationState != .active { start() }
+    }
+
+    private func handleInterruption(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        // After a call, Siri or another app's audio, iOS does not resume the player by itself.
+        if type == .ended { restartIfInBackground() }
+    }
+
+    /// One second of 8 kHz, 16-bit mono silence as a WAV file, built in memory.
+    private static func silentWav() -> Data {
+        let sampleRate: UInt32 = 8000
+        let dataSize: UInt32 = sampleRate * 2
+        var wav = Data()
+        func append32(_ value: UInt32) { var v = value.littleEndian; wav.append(Data(bytes: &v, count: 4)) }
+        func append16(_ value: UInt16) { var v = value.littleEndian; wav.append(Data(bytes: &v, count: 2)) }
+        wav.append("RIFF".data(using: .ascii)!)
+        append32(36 + dataSize)
+        wav.append("WAVE".data(using: .ascii)!)
+        wav.append("fmt ".data(using: .ascii)!)
+        append32(16)
+        append16(1)
+        append16(1)
+        append32(sampleRate)
+        append32(sampleRate * 2)
+        append16(2)
+        append16(16)
+        wav.append("data".data(using: .ascii)!)
+        append32(dataSize)
+        wav.append(Data(count: Int(dataSize)))
+        return wav
     }
 }
