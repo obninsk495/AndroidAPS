@@ -92,7 +92,7 @@
     <string name="openaps">OpenAPS</string>
     <string name="openaps_short">OAPS</string>
     <string name="uploader">Загрузчик</string>
-    <string name="uploader_short">ЗАГРУЗ</string>
+    <string name="uploader_short">Телефон</string>
     <string name="missed_bg_readings">Пропущенные данные ГК</string>
     <string name="treatments_iob_label_string">IOB акт инс:</string>
     <string name="mute5min">Отключить звук на 5 минут</string>
