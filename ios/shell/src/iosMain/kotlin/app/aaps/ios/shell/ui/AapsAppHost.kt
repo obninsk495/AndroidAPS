@@ -272,6 +272,7 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
             // "BG readings missed" while Nightscout has the data (nightscout/AndroidAPS#5495).
             graph.localAlertUtils.preSnoozeAlarms()
             graph.periodicMaintenance.start(graph.appScope)
+            graph.jayBgAlarms.start(graph.appScope)
         },
         startAutomation = { graph.automationRuntime.start() }
     ).run()

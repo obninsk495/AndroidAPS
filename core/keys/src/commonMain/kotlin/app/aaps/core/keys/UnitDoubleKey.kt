@@ -32,7 +32,13 @@ enum class UnitDoubleKey(
         defaultedBySM = true,
         dependency = BooleanKey.ApsUseDynamicSensitivity,
         sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)
-    )
+    ),
+
+    // Fork (Сахарок): thresholds of the client's own BG alarms. Stored in mg/dL, shown in the user's unit.
+    JayBgAlarmUrgentLowMark(key = "jay_bg_alarm_urgent_low_mark", defaultValue = 63.0, minMgdl = 40, maxMgdl = 90, title = KeysStrings.pref_title_jay_alarm_urgent_low_mark),
+    JayBgAlarmLowMark(key = "jay_bg_alarm_low_mark", defaultValue = 72.0, minMgdl = 50, maxMgdl = 120, title = KeysStrings.pref_title_jay_alarm_low_mark),
+    JayBgAlarmHighMark(key = "jay_bg_alarm_high_mark", defaultValue = 180.0, minMgdl = 120, maxMgdl = 300, title = KeysStrings.pref_title_jay_alarm_high_mark),
+    JayBgAlarmUrgentHighMark(key = "jay_bg_alarm_urgent_high_mark", defaultValue = 216.0, minMgdl = 150, maxMgdl = 400, title = KeysStrings.pref_title_jay_alarm_urgent_high_mark)
     ;
 
 }

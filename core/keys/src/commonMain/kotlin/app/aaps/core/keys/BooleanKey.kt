@@ -290,6 +290,14 @@ enum class BooleanKey(
     SiteRotationManagePump("site_rotation_manage_pump", defaultValue = false, title = KeysStrings.pref_title_site_rotation_manage_pump, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
     SiteRotationManageCgm("site_rotation_manage_cgm", defaultValue = false, title = KeysStrings.pref_title_site_rotation_manage_cgm, sync = SyncSpec(SyncChannel.Cold, SyncDirection.Bidirectional)),
 
+    // Fork (Сахарок): the client's own BG alarms, worked out on the phone from the readings it
+    // receives, so they do not depend on the Nightscout server sending an alarm.
+    JayBgAlarms(key = "jay_bg_alarms", defaultValue = true, title = KeysStrings.pref_title_jay_bg_alarms, summary = KeysStrings.pref_summary_jay_bg_alarms, showInApsMode = false, showInPumpControlMode = false),
+    JayBgAlarmUrgentLow(key = "jay_bg_alarm_urgent_low", defaultValue = true, title = KeysStrings.pref_title_jay_alarm_urgent_low, showInApsMode = false, showInPumpControlMode = false),
+    JayBgAlarmLow(key = "jay_bg_alarm_low", defaultValue = true, title = KeysStrings.pref_title_jay_alarm_low, showInApsMode = false, showInPumpControlMode = false),
+    JayBgAlarmHigh(key = "jay_bg_alarm_high", defaultValue = true, title = KeysStrings.pref_title_jay_alarm_high, showInApsMode = false, showInPumpControlMode = false),
+    JayBgAlarmUrgentHigh(key = "jay_bg_alarm_urgent_high", defaultValue = true, title = KeysStrings.pref_title_jay_alarm_urgent_high, showInApsMode = false, showInPumpControlMode = false),
+
     ;
 
 }

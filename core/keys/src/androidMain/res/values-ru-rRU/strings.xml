@@ -355,4 +355,29 @@
     <string name="lgs_threshold_summary">Значение уровня ГК, на котором происходит приостановка подачи инсулина. Значения по умолчанию являются стандартными для целевого диапазона. Пользователь может установить значения между 60 мг/дл (3.3 ммоль/л) и 100 мг/дл (5.5 ммоль/л) Параметры, заданные ниже 65/3.6 приводят к использованию значений по умолчанию</string>
     <!-- IntentKey preferences -->
     <!--    Appearance preferences-->
+
+    <!-- Fork (Сахарок): own BG alarms -->
+    <string name="pref_title_jay_bg_alarms">Свои тревоги по сахару</string>
+    <string name="pref_summary_jay_bg_alarms">Звонить на этом телефоне, когда сахар выходит за пороги ниже, не дожидаясь тревоги Nightscout</string>
+    <string name="pref_title_jay_alarm_urgent_low">Срочно низкий</string>
+    <string name="pref_title_jay_alarm_low">Низкий</string>
+    <string name="pref_title_jay_alarm_high">Высокий</string>
+    <string name="pref_title_jay_alarm_urgent_high">Срочно высокий</string>
+    <string name="pref_title_jay_alarm_urgent_low_mark">Срочно низкий: ниже</string>
+    <string name="pref_title_jay_alarm_low_mark">Низкий: ниже</string>
+    <string name="pref_title_jay_alarm_high_mark">Высокий: выше</string>
+    <string name="pref_title_jay_alarm_urgent_high_mark">Срочно высокий: выше</string>
+    <string name="pref_title_jay_alarm_repeat">Повторять через</string>
+    <string name="pref_title_jay_alarm_sound">Мелодия тревоги</string>
+    <string name="pref_title_jay_alarm_sound_urgent">Мелодия срочной тревоги</string>
+    <string name="jay_sound_alarm">Будильник</string>
+    <string name="jay_sound_urgentalarm">Сирена</string>
+    <string name="jay_sound_error">Сигнал ошибки</string>
+    <string name="jay_sound_boluserror">Короткие гудки</string>
+    <string name="jay_sound_eatreminder">Кухонный таймер</string>
+    <string name="jay_bg_alarms_title">Тревоги по сахару</string>
+    <string name="jay_alarm_text_urgent_low">СРОЧНО НИЗКИЙ САХАР: %1$s</string>
+    <string name="jay_alarm_text_low">Низкий сахар: %1$s</string>
+    <string name="jay_alarm_text_high">Высокий сахар: %1$s</string>
+    <string name="jay_alarm_text_urgent_high">СРОЧНО ВЫСОКИЙ САХАР: %1$s</string>
 </resources>

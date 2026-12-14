@@ -230,6 +230,34 @@ enum class StringKey(
         validator = StringValidator.minLength(17)
     ),
 
+    // Fork (Сахарок): which bundled sound the client's own BG alarms play.
+    JayBgAlarmSound(
+        key = "jay_bg_alarm_sound",
+        defaultValue = "alarm",
+        title = KeysStrings.pref_title_jay_alarm_sound,
+        preferenceType = PreferenceType.LIST,
+        entriesRefs = mapOf(
+            "alarm" to KeysStrings.jay_sound_alarm,
+            "urgentalarm" to KeysStrings.jay_sound_urgentalarm,
+            "error" to KeysStrings.jay_sound_error,
+            "boluserror" to KeysStrings.jay_sound_boluserror,
+            "eatreminder" to KeysStrings.jay_sound_eatreminder
+        )
+    ),
+    JayBgAlarmSoundUrgent(
+        key = "jay_bg_alarm_sound_urgent",
+        defaultValue = "urgentalarm",
+        title = KeysStrings.pref_title_jay_alarm_sound_urgent,
+        preferenceType = PreferenceType.LIST,
+        entriesRefs = mapOf(
+            "alarm" to KeysStrings.jay_sound_alarm,
+            "urgentalarm" to KeysStrings.jay_sound_urgentalarm,
+            "error" to KeysStrings.jay_sound_error,
+            "boluserror" to KeysStrings.jay_sound_boluserror,
+            "eatreminder" to KeysStrings.jay_sound_eatreminder
+        )
+    ),
+
     ;
 
     override val entries: Map<String, TextRef> =

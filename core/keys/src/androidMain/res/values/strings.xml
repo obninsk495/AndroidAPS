@@ -403,4 +403,29 @@
 
     <!--    Appearance preferences-->
 
+
+    <!-- Fork (Сахарок): own BG alarms -->
+    <string name="pref_title_jay_bg_alarms">Own BG alarms</string>
+    <string name="pref_summary_jay_bg_alarms">Ring on this phone when BG crosses the thresholds below, without waiting for a Nightscout alarm</string>
+    <string name="pref_title_jay_alarm_urgent_low">Urgent low alarm</string>
+    <string name="pref_title_jay_alarm_low">Low alarm</string>
+    <string name="pref_title_jay_alarm_high">High alarm</string>
+    <string name="pref_title_jay_alarm_urgent_high">Urgent high alarm</string>
+    <string name="pref_title_jay_alarm_urgent_low_mark">Urgent low below</string>
+    <string name="pref_title_jay_alarm_low_mark">Low below</string>
+    <string name="pref_title_jay_alarm_high_mark">High above</string>
+    <string name="pref_title_jay_alarm_urgent_high_mark">Urgent high above</string>
+    <string name="pref_title_jay_alarm_repeat">Ring again after</string>
+    <string name="pref_title_jay_alarm_sound">Alarm sound</string>
+    <string name="pref_title_jay_alarm_sound_urgent">Urgent alarm sound</string>
+    <string name="jay_sound_alarm">Alarm</string>
+    <string name="jay_sound_urgentalarm">Siren</string>
+    <string name="jay_sound_error">Error tone</string>
+    <string name="jay_sound_boluserror">Short beeps</string>
+    <string name="jay_sound_eatreminder">Kitchen timer</string>
+    <string name="jay_bg_alarms_title">BG alarms</string>
+    <string name="jay_alarm_text_urgent_low">URGENT LOW BG: %1$s</string>
+    <string name="jay_alarm_text_low">Low BG: %1$s</string>
+    <string name="jay_alarm_text_high">High BG: %1$s</string>
+    <string name="jay_alarm_text_urgent_high">URGENT HIGH BG: %1$s</string>
 </resources>

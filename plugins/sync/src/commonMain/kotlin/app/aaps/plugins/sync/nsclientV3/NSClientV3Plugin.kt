@@ -36,6 +36,8 @@ import app.aaps.core.interfaces.sync.Sync
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.scenes.ClientControlSendResult
+import app.aaps.core.keys.UnitDoubleKey
+import app.aaps.core.keys.KeysStrings
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.IntKey
@@ -1301,6 +1303,25 @@ class NSClientV3Plugin(
                     BooleanKey.NsClientNotificationsFromAnnouncements,
                     IntKey.NsClientAlarmStaleData,
                     IntKey.NsClientUrgentAlarmStaleData
+                )
+            ),
+            // Fork (Сахарок): the client's own BG alarms, see JayBgAlarms.
+            PreferenceSubScreenDef(
+                key = "jay_bg_alarms_settings",
+                title = KeysStrings.jay_bg_alarms_title,
+                items = listOf(
+                    BooleanKey.JayBgAlarms,
+                    BooleanKey.JayBgAlarmUrgentLow,
+                    UnitDoubleKey.JayBgAlarmUrgentLowMark,
+                    BooleanKey.JayBgAlarmLow,
+                    UnitDoubleKey.JayBgAlarmLowMark,
+                    BooleanKey.JayBgAlarmHigh,
+                    UnitDoubleKey.JayBgAlarmHighMark,
+                    BooleanKey.JayBgAlarmUrgentHigh,
+                    UnitDoubleKey.JayBgAlarmUrgentHighMark,
+                    IntKey.JayBgAlarmRepeat,
+                    StringKey.JayBgAlarmSound,
+                    StringKey.JayBgAlarmSoundUrgent
                 )
             ),
             // Remote control: the master's allow/stop switch. The rich control lives on the Authorized clients
