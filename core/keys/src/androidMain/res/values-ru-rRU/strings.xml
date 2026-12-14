@@ -380,4 +380,7 @@
     <string name="jay_alarm_text_low">Низкий сахар: %1$s</string>
     <string name="jay_alarm_text_high">Высокий сахар: %1$s</string>
     <string name="jay_alarm_text_urgent_high">СРОЧНО ВЫСОКИЙ САХАР: %1$s</string>
+    <string name="jay_snooze_15">Отложить на 15 мин</string>
+    <string name="jay_snooze_30">Отложить на 30 мин</string>
+    <string name="jay_snooze_60">Отложить на 1 ч</string>
 </resources>

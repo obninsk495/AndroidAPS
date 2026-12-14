@@ -428,4 +428,7 @@
     <string name="jay_alarm_text_low">Low BG: %1$s</string>
     <string name="jay_alarm_text_high">High BG: %1$s</string>
     <string name="jay_alarm_text_urgent_high">URGENT HIGH BG: %1$s</string>
+    <string name="jay_snooze_15">Snooze 15 min</string>
+    <string name="jay_snooze_30">Snooze 30 min</string>
+    <string name="jay_snooze_60">Snooze 1 h</string>
 </resources>

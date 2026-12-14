@@ -4,6 +4,7 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.notifications.AlarmSound
+import app.aaps.core.interfaces.notifications.NotificationAction
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -46,6 +47,7 @@ import kotlin.time.Duration.Companion.seconds
  *   rings again straight away;
  * - after the user dismisses the card, it rings again after the repeat interval while BG is still past
  *   the threshold; while the card is still up nothing is re-posted, so the sound is not restarted;
+ * - the card offers "snooze 15 / 30 / 60 min", which silences that side for that long;
  * - back inside the thresholds, the card is removed;
  * - a reading older than [STALE] is ignored here: the stale-data alarm covers that case, and ringing on
  *   an old value would be wrong in both directions.
@@ -134,11 +136,22 @@ class JayBgAlarms(
             id = side.id,
             textRef = textRef,
             level = NotificationLevel.URGENT,
-            sound = soundFor(level)
+            sound = soundFor(level),
+            actions = SNOOZE.map { (minutes, label) -> NotificationAction(label) { snooze(side, minutes) } }
         )
         activeLevel[side] = level
         nextRing[side] = now + preferences.get(IntKey.JayBgAlarmRepeat).toLong() * 60_000L
         aapsLogger.debug(LTag.NOTIFICATION, "BG alarm ${side.name} level $level: $text")
+    }
+
+    /**
+     * "Snooze N min" on the card: silence this side for N minutes. A worse level still rings at once
+     * (see [update]: escalation ignores the snooze), so snoozing a low never hides an urgent low.
+     */
+    private fun snooze(side: Side, minutes: Int) {
+        nextRing[side] = dateUtil.now() + minutes * 60_000L
+        notificationManager.dismiss(side.id)
+        aapsLogger.debug(LTag.NOTIFICATION, "BG alarm ${side.name} snoozed for $minutes min")
     }
 
     private fun clear(side: Side) {
@@ -168,5 +181,10 @@ class JayBgAlarms(
         val INTERVAL = 30.seconds
         val START_DELAY = 30.seconds
         val STALE = 15.minutes
+        val SNOOZE = listOf(
+            15 to KeysStrings.jay_snooze_15,
+            30 to KeysStrings.jay_snooze_30,
+            60 to KeysStrings.jay_snooze_60
+        )
     }
 }
