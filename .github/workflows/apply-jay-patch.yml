@@ -1,0 +1,36 @@
+name: Apply fork patch
+
+# Fork helper: a patch file uploaded to the repository root as jay-*.patch (for example from a phone,
+# through the GitHub web upload) is applied here and committed to master, and the patch file is removed.
+# Then run "Build iOS client (unsigned)" as usual.
+on:
+  push:
+    branches: [master]
+    paths: ['jay-*.patch']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Apply and commit
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          shopt -s nullglob
+          patches=(jay-*.patch)
+          if [ ${#patches[@]} -eq 0 ]; then echo "No patch files"; exit 0; fi
+          for p in "${patches[@]}"; do
+            echo "Applying $p"
+            git apply --index --whitespace=nowarn "$p"
+            git rm -q "$p"
+            git commit -q -m "Apply $p"
+          done
+          git push
+          git log --oneline -n 5
