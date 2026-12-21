@@ -101,6 +101,9 @@ import kotlin.native.setUnhandledExceptionHook
 import kotlin.native.terminateWithUnhandledException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
@@ -240,6 +243,7 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
     // Built once, outside the composition: a graph rebuilt on each recomposition would hand out new
     // singletons every frame - a new database wrapper, a new preference store.
     val graph = createGraphFactory<IosAppGraph.Factory>().create(nsSocketFactory, crashReporter)
+    (graph.nsClient as? NSClientV3Plugin)?.enableSakharokMinuteSensor()
     val viewModelFactory = ClientViewModelFactory(graph)
     val logger = graph.logger
 
@@ -273,6 +277,33 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
             graph.localAlertUtils.preSnoozeAlarms()
             graph.periodicMaintenance.start(graph.appScope)
             graph.jayBgAlarms.start(graph.appScope)
+            // Share only the sample timestamp. No BG, profile, credentials or URLs.
+            graph.appScope.launch {
+                var previous = 0L
+                var lastTrace = 0L
+                while (isActive) {
+                    try {
+                        val now = graph.dateUtil.now()
+                        val stamp = graph.persistenceLayer.getLastGlucoseValue()?.timestamp ?: 0L
+                        if (now - lastTrace >= 60_000L || now < lastTrace) {
+                            val age = if (stamp > 0L) (now - stamp) / 1000 else -1L
+                            logger.debug(LTag.CORE, "Sakharok pulse ageSec=$age gapSec=${if (lastTrace > 0L) (now - lastTrace) / 1000 else 0L}")
+                            lastTrace = now
+                        }
+                        if (stamp > 0L && stamp != previous && stamp <= now + 60_000L) {
+                            NSNotificationCenter.defaultCenter.postNotificationName(
+                                "SakharokReadingTime", stamp.toString()
+                            )
+                            previous = stamp
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        logger.error(LTag.CORE, "Sakharok monitoring check failed", error)
+                    }
+                    delay(15_000L)
+                }
+            }
         },
         startAutomation = { graph.automationRuntime.start() }
     ).run()
