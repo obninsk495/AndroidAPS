@@ -6,12 +6,14 @@
 name: Build iOS client (unsigned)
 
 on:
+  push:
+    branches: [sakharok-ios-4]
   workflow_dispatch:
     inputs:
       ref:
         description: "Ветка или тег AAPS (та же версия, что на телефоне ребёнка)"
         required: true
-        default: "master"
+        default: "sakharok-ios-4"
 
 permissions:
   contents: read
@@ -24,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 1
 
       - name: Load jdk version
@@ -43,7 +45,6 @@ jobs:
         run: |
           mkdir -p ~/.gradle
           printf 'org.gradle.jvmargs=-Xmx11g -XX:+UseParallelGC -Xss4m\norg.gradle.workers.max=2\norg.gradle.parallel=false\nkotlin.daemon.jvm.options=-Xmx2g\n' >> ~/.gradle/gradle.properties
-          cat ~/.gradle/gradle.properties
 
       - name: Cache Kotlin/Native
         uses: actions/cache@v4
