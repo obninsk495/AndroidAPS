@@ -109,6 +109,10 @@ final class BackgroundKeepAlive {
     func install() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: Notification.Name("SakharokReadingTime"), object: nil, queue: .main) { [weak self] note in
+            guard let raw = note.object as? String, let milliseconds = Double(raw) else { return }
+            self?.scheduleMissingReading(Date(timeIntervalSince1970: milliseconds / 1000))
+        })
         for name in [UIApplication.didEnterBackgroundNotification,
                      UIApplication.willEnterForegroundNotification,
                      UIApplication.didBecomeActiveNotification] {
@@ -190,9 +194,30 @@ final class BackgroundKeepAlive {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: BackgroundKeepAlive.deadManDelay, repeats: false)
         let request = UNNotificationRequest(identifier: BackgroundKeepAlive.deadManId, content: content, trigger: trigger)
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [BackgroundKeepAlive.deadManId])
         center.add(request) { error in
             if let error { NSLog("BackgroundKeepAlive: dead-man alert error: \(error.localizedDescription)") }
+        }
+    }
+
+    // An independent one-shot deadline. A running audio player, duplicate entry
+    // or an old history backfill must never postpone it.
+    private var latestReading: Date?
+    private func scheduleMissingReading(_ sample: Date) {
+        let age = Date().timeIntervalSince(sample)
+        guard age >= -60, age < 15 * 60 else { return }
+        if let latest = latestReading, sample <= latest { return }
+        latestReading = sample
+        let content = UNMutableNotificationContent()
+        content.title = "Сахарок · Нет свежих замеров"
+        content.body = "Проверьте время последнего замера и связь с Nightscout."
+        content.sound = .default
+        if #available(iOS 15.0, *) { content.interruptionLevel = .timeSensitive }
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, 15 * 60 - age), repeats: false)
+        let id = "sakharok.missingReading"
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { error in
+            if let error { NSLog("Sakharok missing reading alert: %@", error.localizedDescription) }
         }
     }
 
