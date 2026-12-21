@@ -205,6 +205,14 @@ class NSClientV3Plugin(
         private val STOP_JOIN_TIMEOUT_MS = T.secs(5).msecs()
     }
 
+    // Opted in only by the iOS follower shell, before plugin startup.
+    var sakharokMinuteSensor = false
+        private set
+
+    fun enableSakharokMinuteSensor() {
+        sakharokMinuteSensor = config.AAPSCLIENT
+    }
+
     private var scope = CoroutineScope(aapsIoDispatcher + SupervisorJob())
 
     // Re-run signaling. When a sync request arrives while a cycle is in flight, we set the
@@ -390,6 +398,45 @@ class NSClientV3Plugin(
         // just ran, and the last glucose value is now read with a plain suspend call instead of
         // runBlocking on that thread. Cancelled with the scope in onStop.
         scope.launch {
+            if (sakharokMinuteSensor) {
+                // Use the ordinary poller when WS is down. Also check freshness when
+                // Socket.IO reports connected while entries have stopped arriving.
+                delay(30_000L)
+                var lastAttempt = 0L
+                var lastStamp = 0L
+                var misses = 0
+                while (isActive) {
+                    try {
+                        val stamp = persistenceLayer.getLastGlucoseValue()?.timestamp ?: 0L
+                        val now = dateUtil.now()
+                        if (stamp != lastStamp) {
+                            lastStamp = stamp
+                            misses = 0
+                        }
+                        val poll = needsPolling()
+                        val stale = stamp <= 0L || now - stamp >= 90_000L || stamp > now + 60_000L
+                        val interval = if (misses < 3) 60_000L else 120_000L
+                        if ((poll || stale) && (now < lastAttempt || now - lastAttempt >= interval) &&
+                            isAllowed && !preferences.get(NsclientBooleanKey.NsPaused) && !nsLoadExecutor.isRunning
+                        ) {
+                            lastAttempt = now
+                            if (stale) misses++
+                            if (poll || !initialLoadFinished) {
+                                executeLoop("MAIN_LOOP")
+                            } else {
+                                nsClientRepository.addLog("● BG RECOVERY", "WS up, checking entries via API")
+                                nsLoadExecutor.runChain(listOf(NsLoadStep.STATUS, NsLoadStep.LAST_MODIFICATION, NsLoadStep.BG))
+                            }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        aapsLogger.error(LTag.NSCLIENT, "Glucose freshness check failed", error)
+                    }
+                    delay(15_000L)
+                }
+                return@launch
+            }
             delay(T.mins(2).msecs())
             while (isActive) {
                 var refreshInterval = T.mins(5).msecs()
