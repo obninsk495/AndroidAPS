@@ -4,6 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import app.aaps.core.ui.compose.LocalConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -164,6 +167,9 @@ fun MainScreen(
     modifier: Modifier = Modifier
 ) {
     LocalDateUtil.current
+    val follower = LocalConfig.current.AAPSCLIENT
+    var useGlass by rememberSaveable { mutableStateOf(true) }
+    var night by rememberSaveable { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showTreatmentSheet by remember { mutableStateOf(false) }
@@ -204,6 +210,20 @@ fun MainScreen(
                     }
                 },
                 isTreatmentsEnabled = uiState.isProfileLoaded,
+                client = follower,
+                glass = useGlass,
+                onChangeStyle = { useGlass = !useGlass },
+                shortcuts = {
+                    if (follower && quickLaunchItems.isNotEmpty()) {
+                        QuickLaunchToolbar(items = quickLaunchItems, onActionClick = { action ->
+                            scope.launch {
+                                drawerState.close()
+                                onDrawerClosed()
+                                onQuickLaunchActionClick(action)
+                            }
+                        })
+                    }
+                },
                 showExit = mainViewModel.showExit
             )
         },
@@ -265,8 +285,10 @@ fun MainScreen(
                 }
             }
             // In preview mode the top bar comes and goes with the other bars
+            val clientBar = follower && overviewStacked
+            val glass = clientBar && useGlass
             val topBarShown = if (previewMode) showChrome
-            else showChrome && !(overviewStacked && topBarHidden && !searchUiState.isSearchActive)
+            else showChrome && !(!clientBar && overviewStacked && topBarHidden && !searchUiState.isSearchActive)
 
             // Auto-hide chrome after timeout, reset when leaving preview mode. Not while the menu or a search
             // is open: the bars shown behind the menu are there when it closes, and the timeout starts then
@@ -291,7 +313,7 @@ fun MainScreen(
             // WindowInsets.statusBars / navigationBars, which would be consumed
             // (returning zero height) if those Scaffold slots were populated.
             Scaffold { scaffoldPadding ->
-                val hasToolbar = quickLaunchItems.isNotEmpty()
+                val hasToolbar = !follower && quickLaunchItems.isNotEmpty()
 
                 // Content padding: in preview mode use only system bars;
                 // in normal mode add measured bar heights
@@ -332,84 +354,86 @@ fun MainScreen(
                         }
                 ) {
                     // Main content
-                    OverviewScreen(
-                        profileName = uiState.profileName,
-                        profilePsId = uiState.profilePsId,
-                        isProfileModified = uiState.isProfileModified,
-                        profileProgress = uiState.profileProgress,
-                        tempTargetText = uiState.tempTargetText,
-                        tempTargetState = uiState.tempTargetState,
-                        tempTargetProgress = uiState.tempTargetProgress,
-                        tempTargetReason = uiState.tempTargetReason,
-                        tempTargetRecordId = uiState.tempTargetRecordId,
-                        runningMode = uiState.runningMode,
-                        runningModeText = uiState.runningModeText,
-                        runningModeRemaining = uiState.runningModeRemaining,
-                        runningModeProgress = uiState.runningModeProgress,
-                        runningModeRecordId = uiState.runningModeRecordId,
-                        tbrState = uiState.tbrState,
-                        tbrText = uiState.tbrText,
-                        tbrProgress = uiState.tbrProgress,
-                        smbEnabled = uiState.smbEnabled,
-                        isSimpleMode = uiState.isSimpleMode,
-                        calcProgress = calcProgress,
-                        graphViewModel = graphViewModel,
-                        chipsViewModel = chipsViewModel,
-                        manageViewModel = manageViewModel,
-                        statusViewModel = statusViewModel,
-                        statusLightsDef = statusLightsDef,
-                        onNavigate = onNavigate,
-                        onTbrChipClick = mainViewModel::showTbrInfo,
-                        onIobChipClick = chipsViewModel::showIobInfo,
-                        notifications = notifications,
-                        onDismissNotification = onDismissNotification,
-                        onNotificationActionClick = onNotificationActionClick,
-                        autoShowNotificationSheet = autoShowNotificationSheet,
-                        onAutoShowConsumed = onAutoShowConsumed,
-                        activeSceneState = activeSceneState,
-                        sceneExpired = sceneExpired,
-                        activeSceneChainTargetName = activeSceneChainTargetName,
-                        onEndScene = { mainViewModel.requestSceneDeactivation() },
-                        onDismissScene = { mainViewModel.dismissExpiredScene() },
-                        endSceneEnabled = masterReachable,
-                        commandsAllowed = masterOrPairedClient,
-                        formatDuration = mainViewModel::formatDuration,
-                        eatReminderBanner = {
-                            EatReminderBanner(
-                                state = eatReminderState,
-                                onStop = mainViewModel::stopEatReminder,
-                                onExtend = mainViewModel::extendEatReminder,
-                                // Like End scene: a client's buttons ask the master, which needs the connection.
-                                controlsEnabled = masterReachable
-                            )
-                        },
-                        paddingValues = contentPadding,
-                        fabBottomOffset = if (hasToolbar && showChrome) 56.dp else 0.dp,
-                        // In preview mode the bottom bar lies over the content instead of above it, so the end of each
-                        // column needs its height too. The height is kept once measured, so the columns do not move each
-                        // time the bars show and hide.
-                        overlaidBarsHeight = if (previewMode) with(density) { bottomBarHeightPx.toDp() } else 0.dp,
-                        bolusState = bolusState,
-                        pumpStatusText = pumpStatusText,
-                        queueStatusText = queueStatusText,
-                        isPumpCommunicating = isPumpCommunicating,
-                        onStopBolus = onStopBolus,
-                        onStackedLayout = { overviewStacked = it },
-                        // While the full bar is hidden the menu button stays, in the corner of the BG circle.
-                        // A tap opens the menu and shows the bar again behind it (in preview mode all the bars):
-                        // when the menu closes, search and settings are there, which reminds where they live.
-                        // The menu still takes one tap. The bar comes after the menu is open: shown at the tap,
-                        // it stopped the menu opening.
-                        onCompactMenuClick = if (!topBarShown) {
-                            {
-                                scope.launch {
-                                    drawerState.open()
-                                    if (inPreviewMode) chromeVisible = true else topBarHidden = false
-                                    onMenuClick()
+                    CompositionLocalProvider(LocalSakharokStyle provides SakharokStyle(useGlass, night)) {
+                        OverviewScreen(
+                            profileName = uiState.profileName,
+                            profilePsId = uiState.profilePsId,
+                            isProfileModified = uiState.isProfileModified,
+                            profileProgress = uiState.profileProgress,
+                            tempTargetText = uiState.tempTargetText,
+                            tempTargetState = uiState.tempTargetState,
+                            tempTargetProgress = uiState.tempTargetProgress,
+                            tempTargetReason = uiState.tempTargetReason,
+                            tempTargetRecordId = uiState.tempTargetRecordId,
+                            runningMode = uiState.runningMode,
+                            runningModeText = uiState.runningModeText,
+                            runningModeRemaining = uiState.runningModeRemaining,
+                            runningModeProgress = uiState.runningModeProgress,
+                            runningModeRecordId = uiState.runningModeRecordId,
+                            tbrState = uiState.tbrState,
+                            tbrText = uiState.tbrText,
+                            tbrProgress = uiState.tbrProgress,
+                            smbEnabled = uiState.smbEnabled,
+                            isSimpleMode = uiState.isSimpleMode,
+                            calcProgress = calcProgress,
+                            graphViewModel = graphViewModel,
+                            chipsViewModel = chipsViewModel,
+                            manageViewModel = manageViewModel,
+                            statusViewModel = statusViewModel,
+                            statusLightsDef = statusLightsDef,
+                            onNavigate = onNavigate,
+                            onTbrChipClick = mainViewModel::showTbrInfo,
+                            onIobChipClick = chipsViewModel::showIobInfo,
+                            notifications = notifications,
+                            onDismissNotification = onDismissNotification,
+                            onNotificationActionClick = onNotificationActionClick,
+                            autoShowNotificationSheet = autoShowNotificationSheet,
+                            onAutoShowConsumed = onAutoShowConsumed,
+                            activeSceneState = activeSceneState,
+                            sceneExpired = sceneExpired,
+                            activeSceneChainTargetName = activeSceneChainTargetName,
+                            onEndScene = { mainViewModel.requestSceneDeactivation() },
+                            onDismissScene = { mainViewModel.dismissExpiredScene() },
+                            endSceneEnabled = masterReachable,
+                            commandsAllowed = masterOrPairedClient,
+                            formatDuration = mainViewModel::formatDuration,
+                            eatReminderBanner = {
+                                EatReminderBanner(
+                                    state = eatReminderState,
+                                    onStop = mainViewModel::stopEatReminder,
+                                    onExtend = mainViewModel::extendEatReminder,
+                                    // Like End scene: a client's buttons ask the master, which needs the connection.
+                                    controlsEnabled = masterReachable
+                                )
+                            },
+                            paddingValues = contentPadding,
+                            fabBottomOffset = if (hasToolbar && showChrome) 56.dp else 0.dp,
+                            // In preview mode the bottom bar lies over the content instead of above it, so the end of each
+                            // column needs its height too. The height is kept once measured, so the columns do not move each
+                            // time the bars show and hide.
+                            overlaidBarsHeight = if (previewMode) with(density) { bottomBarHeightPx.toDp() } else 0.dp,
+                            bolusState = bolusState,
+                            pumpStatusText = pumpStatusText,
+                            queueStatusText = queueStatusText,
+                            isPumpCommunicating = isPumpCommunicating,
+                            onStopBolus = onStopBolus,
+                            onStackedLayout = { overviewStacked = it },
+                            // While the full bar is hidden the menu button stays, in the corner of the BG circle.
+                            // A tap opens the menu and shows the bar again behind it (in preview mode all the bars):
+                            // when the menu closes, search and settings are there, which reminds where they live.
+                            // The menu still takes one tap. The bar comes after the menu is open: shown at the tap,
+                            // it stopped the menu opening.
+                            onCompactMenuClick = if (!topBarShown) {
+                                {
+                                    scope.launch {
+                                        drawerState.open()
+                                        if (inPreviewMode) chromeVisible = true else topBarHidden = false
+                                        onMenuClick()
+                                    }
                                 }
-                            }
-                        } else null
+                            } else null
                     )
+                        }
 
                     // Search results overlay
                     if (searchUiState.isSearchActive) {
@@ -475,7 +499,7 @@ fun MainScreen(
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .windowInsetsTopHeight(WindowInsets.statusBars)
-                            .background(MaterialTheme.colorScheme.surface)
+                            .background(if (glass) Color.Transparent else MaterialTheme.colorScheme.surface)
                     )
 
                     // Navigation bar protection scrim
@@ -484,7 +508,7 @@ fun MainScreen(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                            .background(MaterialTheme.colorScheme.surface)
+                            .background(if (glass) Color.Transparent else MaterialTheme.colorScheme.surface)
                     )
 
                     // Top bar overlay
@@ -499,6 +523,10 @@ fun MainScreen(
                             .clipToBounds()
                     ) {
                         MainTopBar(
+                            compact = clientBar,
+                            glass = glass,
+                            night = night,
+                            toggleNight = { night = !night },
                             searchUiState = searchUiState,
                             onMenuClick = {
                                 scope.launch {
@@ -531,6 +559,7 @@ fun MainScreen(
                     ) {
                         val loopActionState = loopActionViewModel.uiState.collectAsStateWithLifecycle().value
                         MainNavigationBar(
+                            glass = glass,
                             onManageClick = { manageSheetState.show() },
                             onTreatmentClick = {
                                 treatmentViewModel.refreshState()
@@ -693,3 +722,6 @@ private const val TOP_BAR_SCROLL_THRESHOLD_PX = 4f
  * this centers the 12 dp label between the two.
  */
 private val VERSION_LABEL_LIFT: Dp = 6.dp
+
+internal data class SakharokStyle(val glass: Boolean, val night: Boolean)
+internal val LocalSakharokStyle = compositionLocalOf { SakharokStyle(true, false) }

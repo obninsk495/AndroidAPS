@@ -1,5 +1,16 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -45,8 +56,39 @@ fun MainTopBar(
     onSearchClear: () -> Unit,
     onSearchActiveChange: (Boolean) -> Unit,
     isSimpleMode: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    glass: Boolean = false,
+    night: Boolean = false,
+    toggleNight: () -> Unit = {}
 ) {
+    if (compact && !searchUiState.isSearchActive) {
+        val ink = if (glass) Color.White else MaterialTheme.colorScheme.onSurface
+        val fog = ink.copy(alpha = 0.10f)
+        val rim = ink.copy(alpha = 0.20f)
+        Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onMenuClick, modifier = Modifier.background(fog, CircleShape).border(1.dp, rim, CircleShape)) {
+                Icon(Icons.Default.Menu, stringResource(CoreUiStrings.open_navigation), tint = ink)
+            }
+            Text("Сахарок", modifier = Modifier.weight(1f).padding(start = 12.dp),
+                fontSize = 19.sp, color = ink, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.background(fog, RoundedCornerShape(28.dp)).border(1.dp, rim, RoundedCornerShape(28.dp)),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (glass) TextButton(onClick = toggleNight) {
+                    Text(if (night) "День" else "Ночь", color = ink)
+                }
+                IconButton(onClick = { onSearchActiveChange(true) }) {
+                    Icon(Icons.Default.Search, "Поиск", tint = ink)
+                }
+                IconButton(onClick = onPreferencesClick) {
+                    Icon(if (isSimpleMode) IcSettingsOff else Icons.Default.Settings,
+                        stringResource(CoreUiStrings.settings), tint = ink)
+                }
+            }
+        }
+        return
+    }
     TopAppBar(
         title = {
             Row(

@@ -1,5 +1,10 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +47,11 @@ fun MainDrawer(
     isTreatmentsEnabled: Boolean,
     /** False on iOS, where the app may not close itself. See `MainViewModel.showExit`. */
     showExit: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    client: Boolean = false,
+    glass: Boolean = false,
+    onChangeStyle: () -> Unit = {},
+    shortcuts: @Composable () -> Unit = {}
 ) {
     ModalDrawerSheet(
         drawerState = drawerState,
@@ -56,7 +65,11 @@ fun MainDrawer(
         ) {
             LocalAppIcon.current(Modifier.size(40.dp))
             Spacer(modifier = Modifier.width(12.dp))
-            Text(
+            if (client) Column {
+                Text("Сахарок", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("AAPS $versionName", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else Text(
                 text = "AAPS $versionName",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary
@@ -72,10 +85,20 @@ fun MainDrawer(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (client) {
+                TextButton(onClick = onChangeStyle, modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(20.dp))) {
+                    Text(if (glass) "Включить классику" else "Включить стекло")
+                }
+                shortcuts()
+                SectionTitle("Дневник и отчёты")
+            }
             DrawerMenuItem(ElementType.TREATMENTS, enabled = isTreatmentsEnabled) { onNavigate(NavigationRequest.Element(ElementType.TREATMENTS)) }
             DrawerMenuItem(ElementType.HISTORY_BROWSER) { onNavigate(NavigationRequest.Element(ElementType.HISTORY_BROWSER)) }
             DrawerMenuItem(ElementType.STATISTICS) { onNavigate(NavigationRequest.Element(ElementType.STATISTICS)) }
             DrawerMenuItem(ElementType.PROFILE_HELPER) { onNavigate(NavigationRequest.Element(ElementType.PROFILE_HELPER)) }
+            if (client) SectionTitle("Приложение")
             DrawerMenuItem(ElementType.MAINTENANCE) { onNavigate(NavigationRequest.Element(ElementType.MAINTENANCE)) }
             DrawerMenuItem(ElementType.SETUP_WIZARD) { onNavigate(NavigationRequest.Element(ElementType.SETUP_WIZARD)) }
             DrawerMenuItem(ElementType.CONFIGURATION) { onNavigate(NavigationRequest.Element(ElementType.CONFIGURATION)) }
@@ -154,4 +177,11 @@ private fun DrawerMenuItem(
             }
         }
     }
+}
+
+@Composable
+private fun SectionTitle(label: String) {
+    Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp))
 }

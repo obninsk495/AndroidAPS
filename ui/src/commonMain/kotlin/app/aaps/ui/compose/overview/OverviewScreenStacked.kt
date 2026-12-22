@@ -55,6 +55,7 @@ import app.aaps.core.ui.compose.navigation.NavigationRequest
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.ui.compose.main.TempTargetChipState
 import app.aaps.ui.compose.main.VersionOverlay
+import app.aaps.ui.compose.main.LocalSakharokStyle
 import app.aaps.ui.compose.manageSheet.ManageViewModel
 import app.aaps.ui.compose.overview.aapsClient.AapsClientStatusCard
 import app.aaps.ui.compose.overview.chips.ChipsViewModel
@@ -123,8 +124,7 @@ fun OverviewScreenStacked(
 
     var statusExpanded by rememberSaveable { mutableStateOf(false) }
 
-    var modern by rememberSaveable { mutableStateOf(true) }
-    var night by rememberSaveable { mutableStateOf(false) }
+    val (modern, night) = LocalSakharokStyle.current
     var details by rememberSaveable { mutableStateOf(false) }
     var hours by rememberSaveable { mutableStateOf(6) }
     val glass = config.AAPSCLIENT && modern
@@ -156,7 +156,7 @@ fun OverviewScreenStacked(
         ) {
             // The version above the content, in its own line, so it is not drawn over BG. While the top bar
             // is hidden the menu button is on the left of this line, its lines level with the version text
-            Box(
+            if (!glass || onCompactMenuClick != null) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = if (onCompactMenuClick != null) VERSION_LINE_MIN_HEIGHT else 0.dp)
@@ -164,20 +164,6 @@ fun OverviewScreenStacked(
                 VersionOverlay(modifier = Modifier.align(Alignment.CenterEnd))
                 if (onCompactMenuClick != null) {
                     CompactMenuButton(onClick = onCompactMenuClick, modifier = ZeroSizeInLine, iconLift = COMPACT_MENU_ICON_LIFT)
-                }
-            }
-            if (config.AAPSCLIENT) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (glass) {
-                        Text("Сахарок", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        TextButton(onClick = { night = !night }) {
-                            Text(if (night) "День" else "Ночь", color = Color.White)
-                        }
-                    }
-                    TextButton(onClick = { modern = !modern }) {
-                        Text(if (glass) "Классика" else "Сахарок · Стекло",
-                            color = if (glass) Color.White else MaterialTheme.colorScheme.primary)
-                    }
                 }
             }
             ActiveSceneBanner(
@@ -301,7 +287,7 @@ fun OverviewScreenStacked(
                             graphViewModel = graphViewModel, isSimpleMode = isSimpleMode,
                             modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                             iobText = iobUiState.text, cobText = cobUiState.text,
-                            overlaidBarsHeight = overlaidBarsHeight + 60.dp, initialHours = hours
+                            overlaidBarsHeight = overlaidBarsHeight, initialHours = hours
                         )
                     }
                 }

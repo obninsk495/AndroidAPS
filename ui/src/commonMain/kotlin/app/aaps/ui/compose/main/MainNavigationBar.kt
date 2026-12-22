@@ -1,5 +1,9 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -61,23 +65,26 @@ fun MainNavigationBar(
     permissionsMissing: Boolean = false,
     onPermissionsClick: () -> Unit = {},
     loopActionAvailable: Boolean = false,
-    onLoopActionClick: () -> Unit = {}
+    onLoopActionClick: () -> Unit = {},
+    glass: Boolean = false
 ) {
     val navColors = NavigationBarItemDefaults.colors(
         selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onSurface,
         indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        unselectedIconColor = if (glass) Color(0xFF92EEDC) else MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = if (glass) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     // A client whose role cannot use what a button opens does not get the button: the master would refuse it.
     val role = LocalClientRole.current
     NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (glass) Color(0xEC131E38) else MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         windowInsets = WindowInsets(0),
-        modifier = modifier
+        modifier = if (glass) modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(32.dp)).border(1.dp, Color(0x42FFFFFF), RoundedCornerShape(32.dp))
+        else modifier
     ) {
         // Treatment action button (opens bottom sheet) — hidden on an unpaired client (its bolus/carbs
         // ride the Client-Control channel and would be dropped); always shown on a master.
