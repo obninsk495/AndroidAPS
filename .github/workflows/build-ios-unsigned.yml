@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 355
 
     steps:
@@ -50,8 +50,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
+          key: konan-26-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-26-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Generate version numbers
         run: CI= ./gradlew --console=plain --no-daemon :ios:shell:generateIosVersionXcconfig
