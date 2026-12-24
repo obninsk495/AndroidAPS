@@ -98,7 +98,7 @@ jobs:
   # (до 8 попыток). Если сборка реально шла и упала — не перезапускаем.
   retry-if-no-runner:
     needs: build
-    if: always() && needs.build.result == 'failure'
+    if: ${{ !cancelled() && (needs.build.result == 'failure' || needs.build.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -114,11 +114,11 @@ jobs:
         run: |
           info=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.name=="build") | "\(.runner_id // 0) \(.steps | length)"')
           echo "build job: runner_id steps = $info, attempt $ATTEMPT"
-          set -- $info
-          if [ "${2:-0}" != "0" ]; then
-            echo "Сборка запускалась и упала по своей причине — без перезапуска."
+          if [[ "$info" != "0 0" ]]; then
+            echo "Нет подтверждения, что машина не выделена — без перезапуска."
             exit 0
           fi
+          [[ "$ATTEMPT" =~ ^[1-8]$ ]] || exit 1
           if [ "$ATTEMPT" -ge 8 ]; then
             echo "::error::macOS-раннер не выделен после $ATTEMPT попыток"
             exit 1
