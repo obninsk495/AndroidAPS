@@ -18,30 +18,42 @@ jobs:
     steps:
       - name: Watch the matching iOS run and retry only unassigned jobs
         env:
+          # A repair push can carry over attempts already used by the same build.
+          PREVIOUS: ${{ contains(github.event.head_commit.message, '[resume-ios-3]') && '3' || '0' }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           api() { gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@"; }
+          # A new run can return 404 briefly. Retry reads only, never dispatch twice.
+          read_api() {
+            local delay value
+            for delay in 3 6 12 24 30; do
+              if value=$(api "$@"); then printf '%s\n' "$value"; return 0; fi
+              echo "GitHub read failed, retrying in ${delay}s" >&2
+              sleep "$delay"
+            done
+            api "$@"
+          }
           repo="repos/$GITHUB_REPOSITORY"
           workflow="$repo/actions/workflows/build-ios-unsigned.yml"
           # The first build is triggered independently by the same push.
           for i in {1..30}; do
-            id=$(api "$workflow/runs?event=push&branch=sakharok-ios-4&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
+            id=$(read_api "$workflow/runs?event=push&branch=sakharok-ios-4&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
             if [[ "$id" =~ ^[0-9]+$ ]]; then break; fi
             sleep 10
           done
           [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::No matching push build"; exit 1; }
 
-          for attempt in {1..8}; do
+          for ((attempt=PREVIOUS+1; attempt<=8; attempt++)); do
             echo "Attempt $attempt/8: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
             run="$repo/actions/runs/$id"
             while true; do
-              status=$(api "$run" --jq 'if .status == "completed" then .conclusion else .status end')
+              status=$(read_api "$run" --jq 'if .status == "completed" then .conclusion else .status end')
               case "$status" in
                 queued|waiting|pending|requested) sleep 30; continue ;;
                 in_progress)
-                  if [[ "$(api "$run/jobs" --jq '[.jobs[] | select(.name == "build" and ((.runner_id // 0) > 0 or (.steps | length) > 0))] | length')" != 0 ]]; then
+                  if [[ "$(read_api "$run/jobs" --jq '[.jobs[] | select(.name == "build" and ((.runner_id // 0) > 0 or (.steps | length) > 0))] | length')" != 0 ]]; then
                     echo "Mac assigned. Follow the build link for its result."
                     exit 0
                   fi
@@ -51,7 +63,7 @@ jobs:
               esac
             done
 
-            eligible=$(api "$run/jobs" --jq '[.jobs[] | select(.name == "build")] | length == 1 and (.[0] | (.conclusion == "cancelled" or .conclusion == "failure") and (.runner_id // 0) == 0 and (.steps | length) == 0)')
+            eligible=$(read_api "$run/jobs" --jq '[.jobs[] | select(.name == "build")] | length == 1 and (.[0] | (.conclusion == "cancelled" or .conclusion == "failure") and (.runner_id // 0) == 0 and (.steps | length) == 0)')
             if [[ "$eligible" != true ]]; then
               echo "No evidence of an unassigned Mac. Stopping."
               exit 0
@@ -59,9 +71,9 @@ jobs:
             if (( attempt == 8 )); then echo "::error::No Mac after 8 attempts"; exit 1; fi
             echo "No Mac assigned. Retrying in 10 minutes. Cancel this monitor to stop."
             sleep 600
-            [[ "$(api "$repo/branches/sakharok-ios-4" --jq .commit.sha)" == "$GITHUB_SHA" ]] || exit 0
-            [[ "$(api "$run" --jq .conclusion)" == failure ]] || exit 0
-            latest=$(api "$workflow/runs?branch=sakharok-ios-4&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id')
+            [[ "$(read_api "$repo/branches/sakharok-ios-4" --jq .commit.sha)" == "$GITHUB_SHA" ]] || exit 0
+            [[ "$(read_api "$run" --jq .conclusion)" == failure ]] || exit 0
+            latest=$(read_api "$workflow/runs?branch=sakharok-ios-4&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id')
             [[ "$latest" == "$id" ]] || { echo "Another build exists. Stopping."; exit 0; }
             id=$(api "$workflow/dispatches" -f ref=sakharok-ios-4 -f "inputs[ref]=$GITHUB_SHA" --jq .workflow_run_id)
             [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Missing dispatch ID"; exit 1; }
