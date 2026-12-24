@@ -14,6 +14,10 @@ on:
         description: "Ветка или тег AAPS (та же версия, что на телефоне ребёнка)"
         required: true
         default: "sakharok-ios-4"
+      attempt:
+        description: "Номер попытки (ставится автоматически при перезапуске)"
+        required: false
+        default: "1"
 
 permissions:
   contents: read
@@ -88,3 +92,38 @@ jobs:
         with:
           name: build-log
           path: archive.log
+
+  # GitHub иногда не выделяет macOS-машину: задача 15 минут ждёт и отменяется,
+  # не выполнив ни одного шага. Тогда через 10 минут запускаем сборку заново
+  # (до 8 попыток). Если сборка реально шла и упала — не перезапускаем.
+  retry-if-no-runner:
+    needs: build
+    if: always() && needs.build.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    steps:
+      - name: Restart when no macOS runner was assigned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ inputs.attempt || '1' }}
+          SRC_REF: ${{ inputs.ref || github.sha }}
+        run: |
+          info=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.name=="build") | "\(.runner_id // 0) \(.steps | length)"')
+          echo "build job: runner_id steps = $info, attempt $ATTEMPT"
+          set -- $info
+          if [ "${2:-0}" != "0" ]; then
+            echo "Сборка запускалась и упала по своей причине — без перезапуска."
+            exit 0
+          fi
+          if [ "$ATTEMPT" -ge 8 ]; then
+            echo "::error::macOS-раннер не выделен после $ATTEMPT попыток"
+            exit 1
+          fi
+          sleep 600
+          gh workflow run build-ios-unsigned.yml --repo "$REPO" --ref sakharok-ios-4 \
+            -f ref="$SRC_REF" -f attempt=$((ATTEMPT + 1))
+          echo "Запущена попытка $((ATTEMPT + 1))"
