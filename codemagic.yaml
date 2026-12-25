@@ -1,0 +1,59 @@
+workflows:
+  sakharok-ios:
+    name: Sakharok iOS unsigned
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: "26.3"
+      java: 21
+    cache:
+      cache_paths:
+        - ~/.gradle/wrapper
+        - ~/.gradle/caches/modules-2
+        - ~/.konan/dependencies
+    scripts:
+      - name: Prepare Kotlin and generate iOS version
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          java -version
+          xcodebuild -version
+          mkdir -p "$HOME/.gradle"
+          printf '\n%s\n' 'org.gradle.jvmargs=-Xmx11g -XX:+UseParallelGC -Xss4m' 'org.gradle.workers.max=2' 'org.gradle.parallel=false' 'kotlin.daemon.jvm.options=-Xmx2g' >> "$HOME/.gradle/gradle.properties"
+          chmod +x gradlew
+          CI= ./gradlew --console=plain --no-daemon :ios:shell:generateIosVersionXcconfig
+      - name: Archive AAPSClient without signing
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          xcodebuild -project ios/app/AAPSClient.xcodeproj \
+            -scheme AAPSClient -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/AAPSClient.xcarchive" \
+            -clonedSourcePackagesDirPath "$CM_BUILD_DIR/spm" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive 2>&1 | tee archive.log
+      - name: Package and verify unsigned IPA
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          shopt -s nullglob
+          apps=(AAPSClient.xcarchive/Products/Applications/*.app)
+          [[ ${#apps[@]} == 1 ]] || { echo "Expected exactly one app in archive"; exit 1; }
+          app="${apps[0]}"
+          test -s "$app/Info.plist"
+          out="$CM_BUILD_DIR/AAPSClient-unsigned.ipa"
+          stage=$(mktemp -d "$CM_BUILD_DIR/ipa.XXXXXXXX")
+          mkdir "$stage/Payload"
+          cp -R "$app" "$stage/Payload/"
+          (cd "$stage" && zip -qry "$out" Payload)
+          unzip -tq "$out"
+          unzip -p "$out" "Payload/${app##*/}/Info.plist" | python3 -c 'import plistlib,sys; print(plistlib.loads(sys.stdin.buffer.read())["CFBundleIdentifier"])'
+          shasum -a 256 AAPSClient-unsigned.ipa > AAPSClient-unsigned.sha256
+    artifacts:
+      - AAPSClient-unsigned.ipa
+      - AAPSClient-unsigned.sha256
+      - archive.log
