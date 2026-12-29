@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -71,12 +72,13 @@ fun MainTopBar(
             IconButton(onClick = onMenuClick, modifier = Modifier.background(fog, CircleShape).border(1.dp, rim, CircleShape)) {
                 Icon(Icons.Default.Menu, stringResource(CoreUiStrings.open_navigation), tint = ink)
             }
-            Text("Сахарок", modifier = Modifier.weight(1f).padding(start = 12.dp),
+            Text("Сахарок", modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontSize = 19.sp, color = ink, fontWeight = FontWeight.SemiBold)
             Row(Modifier.background(fog, RoundedCornerShape(28.dp)).border(1.dp, rim, RoundedCornerShape(28.dp)),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (glass) TextButton(onClick = toggleNight) {
-                    Text(if (night) "День" else "Ночь", color = ink)
+                    Text(if (night) "День" else "Ночь", color = ink, maxLines = 1)
                 }
                 IconButton(onClick = { onSearchActiveChange(true) }) {
                     Icon(Icons.Default.Search, "Поиск", tint = ink)

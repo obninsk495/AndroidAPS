@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -346,6 +347,14 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (glass) Modifier.background(
+                                Brush.verticalGradient(
+                                    if (night) listOf(Color(0xFF030712), Color(0xFF101628))
+                                    else listOf(Color(0xFF102843), Color(0xFF145466), Color(0xFF232E57), Color(0xFF0C1426))
+                                )
+                            ) else Modifier
+                        )
                         .nestedScroll(topBarScrollConnection)
                         .semantics {
                             if (previewMode && !chromeVisible) {

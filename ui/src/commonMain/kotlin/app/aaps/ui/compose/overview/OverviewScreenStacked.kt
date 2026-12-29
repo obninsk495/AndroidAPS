@@ -8,6 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -128,10 +132,6 @@ fun OverviewScreenStacked(
     var details by rememberSaveable { mutableStateOf(false) }
     var hours by rememberSaveable { mutableStateOf(6) }
     val glass = config.AAPSCLIENT && modern
-    val backdrop = Brush.linearGradient(
-        if (night) listOf(Color(0xFF030712), Color(0xFF101628))
-        else listOf(Color(0xFF102843), Color(0xFF145466), Color(0xFF313069), Color(0xFF0C1426))
-    )
 
     // BG, the chips, the client card and the status lights stay at the top; only the graphs scroll, so
     // all the state stays in view while the graphs are read. That needs height, see PINNED_LAYOUT_MIN_HEIGHT:
@@ -149,7 +149,6 @@ fun OverviewScreenStacked(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (glass) Modifier.background(backdrop) else Modifier)
                 .padding(paddingValues)
                 .then(if (glass) Modifier.padding(horizontal = 10.dp) else Modifier)
                 .then(if (pinned) Modifier else Modifier.verticalScroll(scrollState))
@@ -178,7 +177,7 @@ fun OverviewScreenStacked(
             eatReminderBanner()
             if (glass) {
                 SakharokReading(bgInfoState.bgInfo, bgInfoState.timeAgoText, night, calcProgress)
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!details) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SakharokMetric("Инсулин", iobUiState.text.orEmpty(), Color(0xFF94D8FF), Modifier.weight(1f))
                     SakharokMetric("Углеводы", cobUiState.text.orEmpty(), Color(0xFFFFCE91), Modifier.weight(1f))
                 }
@@ -269,17 +268,15 @@ fun OverviewScreenStacked(
 
             if (glass) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp).sakharokPanel()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Глюкоза", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         for (period in listOf(3, 6, 12)) {
                             TextButton(
                                 onClick = { hours = period },
-                                modifier = Modifier.background(
+                                modifier = Modifier.weight(1f).semantics { selected = hours == period }.background(
                                     if (hours == period) Color.White.copy(alpha = 0.21f) else Color.Transparent,
                                     RoundedCornerShape(24.dp)
                                 )
-                            ) { Text("$period ч", color = Color.White) }
+                            ) { Text("$period ч", color = Color.White, fontWeight = if (hours == period) FontWeight.Bold else FontWeight.Normal) }
                         }
                     }
                     key(hours) {
@@ -384,15 +381,33 @@ private fun SakharokReading(bg: BgInfoData?, age: String, night: Boolean, progre
     )
     Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (stale) "Данные устарели · $age" else age,
+        Text(if (stale) "Данные устарели · $age" else if (age.trim() == "0 мин назад") "Меньше минуты назад" else age,
+            textAlign = TextAlign.Center,
             color = if (stale) warning else mint,
             modifier = Modifier.background(Color(0x88071830), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val size = if (bg.bgText.length > 4) 48 else if (night) 86 else 70
+        val size = if (bg.bgText.length > 4) 48 else if (night) 78 else 66
+        val reading: @Composable () -> Unit = {
             Text(bg.bgText, color = tint, fontWeight = FontWeight.SemiBold, fontSize = size.sp,
-                lineHeight = (size + 8).sp, textDecoration = if (stale) TextDecoration.LineThrough else TextDecoration.None)
+                lineHeight = (size + 8).sp, textAlign = TextAlign.Center,
+                textDecoration = if (stale) TextDecoration.LineThrough else TextDecoration.None)
+        }
+        val arrow: @Composable () -> Unit = {
             if (!stale && trend.isNotEmpty()) Text(trend, fontSize = 32.sp,
-                color = if (bg.bgRange == BgRange.IN_RANGE) mint else tint, modifier = Modifier.padding(start = 8.dp))
+                color = if (bg.bgRange == BgRange.IN_RANGE) mint else tint)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val estimatedWidth = (size * bg.bgText.length * 0.62f + trend.length * 32 + 12) * LocalDensity.current.fontScale
+            if (estimatedWidth > maxWidth.value) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    reading()
+                    arrow()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    reading()
+                    arrow()
+                }
+            }
         }
         val change = bg.deltaText
         Text(if (stale || change.isNullOrBlank()) unit else "$unit    ·    $change", color = Color.White)

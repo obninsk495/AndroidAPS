@@ -2,7 +2,12 @@ package app.aaps.ui.compose.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -29,6 +34,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.navigation.ElementType
 import app.aaps.core.ui.compose.LocalAppIcon
+import app.aaps.core.ui.compose.LocalConfig
 import app.aaps.core.ui.compose.navigation.NavigationRequest
 import app.aaps.core.ui.compose.navigation.description
 import app.aaps.core.ui.compose.navigation.icon
@@ -86,10 +92,34 @@ fun MainDrawer(
             Spacer(modifier = Modifier.height(8.dp))
 
             if (client) {
-                TextButton(onClick = onChangeStyle, modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(20.dp))) {
-                    Text(if (glass) "Включить классику" else "Включить стекло")
+                SectionTitle("Оформление")
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                        .padding(3.dp).selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (option in listOf(true, false)) {
+                        val selected = glass == option
+                        val colors = MaterialTheme.colorScheme
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(if (selected) colors.surface else androidx.compose.ui.graphics.Color.Transparent)
+                                .selectable(selected, role = Role.RadioButton, onClick = {
+                                    if (!selected) onChangeStyle()
+                                }),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (option) "Стекло" else "Классика",
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                textAlign = TextAlign.Center,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) colors.primary else colors.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
                 shortcuts()
                 SectionTitle("Дневник и отчёты")
@@ -141,6 +171,7 @@ private fun DrawerMenuItem(
     description: String? = null,
     enabled: Boolean = true,
 ) {
+    val client = LocalConfig.current.AAPSCLIENT
     val iconPainter = icon?.let { rememberVectorPainter(it) }
         ?: error("DrawerMenuItem requires an icon")
     val tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
@@ -152,6 +183,7 @@ private fun DrawerMenuItem(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .then(if (client) Modifier.heightIn(min = 48.dp) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = if (description != null) 8.dp else 12.dp)
     ) {
@@ -159,7 +191,9 @@ private fun DrawerMenuItem(
             painter = iconPainter,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = if (client) Modifier.size(32.dp)
+                .background(tint.copy(alpha = 0.09f), RoundedCornerShape(10.dp)).padding(5.dp)
+            else Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column {
