@@ -57,8 +57,28 @@ class IosForegroundWatcher(
     /** When the app was last known to be running. */
     private var leftAt: Long = now()
 
+    // All callbacks are delivered on the main queue. A late pulse may be delivered
+    // just before willEnterForeground, so retain that gap for the next foreground event.
+    private var backgrounded = true
+    private var missedMs = 0L
+
+    internal fun onPulse() {
+        if (!backgrounded) return
+        val current = now()
+        val elapsed = current - leftAt
+        if (elapsed >= gapMs) missedMs = elapsed
+        leftAt = current
+    }
+
+    internal fun onFreshSample() {
+        missedMs = 0L
+        if (backgrounded) leftAt = now()
+    }
+
     fun start() {
         if (observers.isNotEmpty()) return
+        observe("SakharokRuntimePulse") { onPulse() }
+        observe("SakharokFreshSample") { onFreshSample() }
         observe(UIApplicationDidEnterBackgroundNotification) { onBackground() }
         observe(UIApplicationWillEnterForegroundNotification) { onForeground() }
     }
@@ -71,11 +91,15 @@ class IosForegroundWatcher(
 
     /** Visible for testing: the notification bodies, without a real notification centre. */
     internal fun onBackground() {
+        backgrounded = true
+        missedMs = 0L
         leftAt = now()
     }
 
     internal fun onForeground() {
-        val awayMs = now() - leftAt
+        backgrounded = false
+        val awayMs = maxOf(now() - leftAt, missedMs)
+        missedMs = 0L
         leftAt = now()
         if (awayMs < gapMs) {
             aapsLogger.debug(LTag.NSCLIENT, "Back after ${awayMs}ms, short enough to keep the connection")

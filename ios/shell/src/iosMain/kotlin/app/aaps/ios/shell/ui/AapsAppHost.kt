@@ -75,6 +75,7 @@ import app.aaps.ui.compose.configuration.ConfigurationViewModel
 import app.aaps.ui.compose.insulinManagement.InsulinManagementViewModel
 import app.aaps.ui.compose.loopSheet.LoopActionViewModel
 import app.aaps.ui.compose.main.MainViewModel
+import app.aaps.ui.compose.main.LocalSakharokDiagnostics
 import app.aaps.ui.compose.main.OverviewScreen
 import app.aaps.ui.compose.maintenance.ImportViewModel
 import app.aaps.ui.compose.maintenance.MaintenanceViewModel
@@ -370,6 +371,13 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
     // the failure screen call `startApp` a second time, but cannot leave two watchers behind: every
     // failure that screen handles is thrown while the store and the graph are built, far above this
     // line, so a run that reaches here is the only run that registers anything.
+    NSNotificationCenter.defaultCenter.addObserverForName(
+        name = "SakharokRefreshRequested",
+        `object` = null,
+        queue = NSOperationQueue.mainQueue,
+        usingBlock = { (graph.nsClient as? NSClientV3Plugin)?.requestSakharokCheck() }
+    )
+    NSNotificationCenter.defaultCenter.postNotificationName("SakharokGraphReady", null)
     IosForegroundWatcher(
         aapsLogger = logger,
         onResumeAfterGap = { awayMs ->
@@ -417,6 +425,9 @@ private fun AapsApp(app: StartedApp) {
     key(restart) {
     // iOS has no ambient application object, so the factory is provided here rather than found.
     CompositionLocalProvider(
+        LocalSakharokDiagnostics provides {
+            NSNotificationCenter.defaultCenter.postNotificationName("SakharokDiagnostics", null)
+        },
         LocalMetroViewModelFactory provides viewModelFactory,
         // New with every rebuild, so the view models are rebuilt too, not only the screens
         LocalViewModelStoreOwner provides rememberOwnViewModelStoreOwner()

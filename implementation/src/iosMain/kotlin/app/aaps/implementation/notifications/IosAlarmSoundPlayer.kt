@@ -25,10 +25,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioPlayer
 import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionCategoryOptionDuckOthers
+import platform.AVFAudio.AVAudioSessionCategoryOptionMixWithOthers
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionCategorySoloAmbient
 import platform.AVFAudio.setActive
 import platform.Foundation.NSBundle
+import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSError
 import platform.Foundation.NSURL
 
@@ -93,6 +96,15 @@ class IosAlarmSoundPlayer(
             aapsLogger.error(LTag.NOTIFICATION, "Alarm sound ${fileName(sound)} is not in the app bundle, cannot alarm")
             return
         }
+        NSNotificationCenter.defaultCenter.postNotificationName("SakharokAlarmBegan", null)
+        try {
+            startPlayer(url, sound, ownerTag)
+        } finally {
+            if (player == null) releaseSession()
+        }
+    }
+
+    private fun startPlayer(url: NSURL, sound: AlarmSound, ownerTag: String) {
         activateSession()
 
         val created = memScoped {
@@ -130,11 +142,27 @@ class IosAlarmSoundPlayer(
     private fun doStop() {
         rampJob?.cancel()
         rampJob = null
-        player?.stop()
+        val active = player ?: return
+        active.stop()
         player = null
         currentOwner = null
-        // The session is left active on purpose: deactivating it on every alarm would interrupt
-        // whatever else the phone is playing twice per alarm instead of once.
+        releaseSession()
+    }
+
+    private fun releaseSession() {
+        try {
+            restoreBackgroundCategory()
+        } finally {
+            NSNotificationCenter.defaultCenter.postNotificationName("SakharokAlarmEnded", null)
+        }
+    }
+
+    private fun restoreBackgroundCategory() = memScoped {
+        val error = alloc<ObjCObjectVar<NSError?>>()
+        if (!AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayback,
+                withOptions = AVAudioSessionCategoryOptionMixWithOthers, error = error.ptr)) {
+            aapsLogger.error(LTag.NOTIFICATION, "Cannot restore the background audio category: ${error.value?.localizedDescription}")
+        }
     }
 
     private suspend fun runRamp(target: AVAudioPlayer) {
@@ -170,7 +198,13 @@ class IosAlarmSoundPlayer(
         // is the price of respecting the switch at all, and it only reaches a user who asked for it.
         val override = preferences.get(BooleanKey.AlertOverrideDoNotDisturb)
         val category = if (override) AVAudioSessionCategoryPlayback else AVAudioSessionCategorySoloAmbient
-        if (!session.setCategory(category, error = error.ptr)) {
+        // Playback is made mixable (and ducks other audio while the alarm sounds) so that another
+        // app's audio cannot interrupt this session, which is also the one the keep-alive plays in.
+        val ok = if (override) session.setCategory(category,
+            withOptions = AVAudioSessionCategoryOptionMixWithOthers or AVAudioSessionCategoryOptionDuckOthers,
+            error = error.ptr)
+        else session.setCategory(category, error = error.ptr)
+        if (!ok) {
             aapsLogger.error(LTag.NOTIFICATION, "Cannot set the audio category $category: ${error.value?.localizedDescription}")
         }
         if (!session.setActive(true, error = error.ptr)) {

@@ -19,6 +19,8 @@ workflows:
           cd "$CM_BUILD_DIR"
           java -version
           xcodebuild -version
+          plutil -lint ios/app/Shared/Info.plist
+          xcrun swiftc -frontend -parse ios/app/Shared/ClientApp.swift
           mkdir -p "$HOME/.gradle"
           printf '\n%s\n' 'org.gradle.jvmargs=-Xmx11g -XX:+UseParallelGC -Xss4m' 'org.gradle.workers.max=2' 'org.gradle.parallel=false' 'kotlin.daemon.jvm.options=-Xmx2g' >> "$HOME/.gradle/gradle.properties"
           chmod +x gradlew
@@ -45,6 +47,11 @@ workflows:
           [[ ${#apps[@]} == 1 ]] || { echo "Expected exactly one app in archive"; exit 1; }
           app="${apps[0]}"
           test -s "$app/Info.plist"
+          plist="$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "app.aaps.client"
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$plist" | grep -qw fetch
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$plist" | grep -qw audio
+          test "$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$plist")" = "app.aaps.sakharok.refresh"
           out="$CM_BUILD_DIR/AAPSClient-unsigned.ipa"
           stage=$(mktemp -d "$CM_BUILD_DIR/ipa.XXXXXXXX")
           mkdir "$stage/Payload"

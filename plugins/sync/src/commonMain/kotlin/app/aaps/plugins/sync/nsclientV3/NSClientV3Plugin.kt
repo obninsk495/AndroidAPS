@@ -209,6 +209,13 @@ class NSClientV3Plugin(
     var sakharokMinuteSensor = false
         private set
 
+    // A scheduled iOS refresh wakes the existing poller, preserving all its rate and pause checks.
+    private val sakharokWake by lazy { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+
+    fun requestSakharokCheck() {
+        if (sakharokMinuteSensor) sakharokWake.trySend(Unit)
+    }
+
     fun enableSakharokMinuteSensor() {
         sakharokMinuteSensor = config.AAPSCLIENT
     }
@@ -401,7 +408,7 @@ class NSClientV3Plugin(
             if (sakharokMinuteSensor) {
                 // Use the ordinary poller when WS is down. Also check freshness when
                 // Socket.IO reports connected while entries have stopped arriving.
-                delay(30_000L)
+                withTimeoutOrNull(30_000L) { sakharokWake.receive() }
                 var lastAttempt = 0L
                 var lastStamp = 0L
                 var misses = 0
@@ -433,7 +440,7 @@ class NSClientV3Plugin(
                     } catch (error: Exception) {
                         aapsLogger.error(LTag.NSCLIENT, "Glucose freshness check failed", error)
                     }
-                    delay(15_000L)
+                    withTimeoutOrNull(15_000L) { sakharokWake.receive() }
                 }
                 return@launch
             }
