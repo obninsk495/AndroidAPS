@@ -1,5 +1,7 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,7 +84,8 @@ fun MainNavigationBar(
         containerColor = if (glass) Color(0xEC131E38) else MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         windowInsets = WindowInsets(0),
-        modifier = if (glass) modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+        modifier = if (glass) modifier.padding(horizontal = 12.dp, vertical = 3.dp)
+            .then(if (LocalDensity.current.fontScale <= 1f) Modifier.height(68.dp) else Modifier)
             .clip(RoundedCornerShape(32.dp)).border(1.dp, Color(0x42FFFFFF), RoundedCornerShape(32.dp))
         else modifier
     ) {

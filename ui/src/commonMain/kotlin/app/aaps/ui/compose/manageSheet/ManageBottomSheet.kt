@@ -1,5 +1,10 @@
 package app.aaps.ui.compose.manageSheet
 
+import app.aaps.ui.compose.main.MenuGroup
+import app.aaps.ui.compose.main.MenuLine
+import app.aaps.ui.compose.main.MenuRule
+import app.aaps.ui.compose.main.glassMenus
+import app.aaps.ui.compose.main.menuBase
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,7 +109,7 @@ fun ManageBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = menuBase()
     ) {
         ManageBottomSheetContent(
             isSimpleMode = isSimpleMode,
@@ -297,7 +302,8 @@ internal fun ManageBottomSheetContent(
                 // Drawn only when this phone's role leaves an item in the section.
                 header = {
                     HorizontalDivider(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-                    Spacer(modifier = Modifier.height(8.dp))
+                    if (glassMenus()) SectionHeader("Датчик и помпа")
+                    else Spacer(modifier = Modifier.height(8.dp))
                 }
             ) {
                 add(ElementType.SENSOR_INSERT) { modifier ->
@@ -505,6 +511,15 @@ private fun GridSection(
     val items = GridSectionScope(LocalClientRole.current).apply(content).items
     if (items.isEmpty()) return
     header?.invoke()
+    if (glassMenus()) {
+        MenuGroup(modifier) {
+            items.forEachIndexed { index, item ->
+                if (index > 0) MenuRule()
+                item(Modifier.fillMaxWidth())
+            }
+        }
+        return
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
@@ -616,7 +631,11 @@ private fun ManageGridItem(
         color = color,
         onDismiss = onDismiss,
         onClick = { onNavigate(NavigationRequest.Element(elementType)) },
-        description = description,
+        description = if (glassMenus() && elementType in setOf(
+            ElementType.PROFILE_MANAGEMENT, ElementType.INSULIN_MANAGEMENT, ElementType.TEMP_TARGET_MANAGEMENT,
+            ElementType.QUICK_WIZARD_MANAGEMENT, ElementType.SCENE_MANAGEMENT, ElementType.AUTOMATION_MANAGEMENT,
+            ElementType.FOOD_MANAGEMENT, ElementType.SITE_ROTATION
+        )) null else description,
         coloredText = coloredText,
         enabled = effectiveEnabled,
         modifier = modifier
@@ -635,6 +654,13 @@ private fun ManageGridItem(
     coloredText: Boolean = true,
     enabled: Boolean = true
 ) {
+    if (glassMenus()) {
+        MenuLine(text, icon, color, modifier, enabled, description, opensPage = false) {
+            onDismiss()
+            onClick()
+        }
+        return
+    }
     ElevatedCard(
         onClick = {
             onDismiss()

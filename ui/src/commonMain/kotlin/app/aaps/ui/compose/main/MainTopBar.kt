@@ -1,14 +1,15 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,15 +76,16 @@ fun MainTopBar(
             Text("Сахарок", modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontSize = 19.sp, color = ink, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.background(fog, RoundedCornerShape(28.dp)).border(1.dp, rim, RoundedCornerShape(28.dp)),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (glass) TextButton(onClick = toggleNight) {
-                    Text(if (night) "День" else "Ночь", color = ink, maxLines = 1)
+            val circle = Modifier.background(fog, CircleShape).border(1.dp, rim, CircleShape)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (glass) IconButton(onClick = toggleNight, modifier = circle) {
+                    Icon(if (night) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        if (night) "Включить дневной режим" else "Включить ночной режим", tint = ink)
                 }
-                IconButton(onClick = { onSearchActiveChange(true) }) {
+                IconButton(onClick = { onSearchActiveChange(true) }, modifier = circle) {
                     Icon(Icons.Default.Search, "Поиск", tint = ink)
                 }
-                IconButton(onClick = onPreferencesClick) {
+                IconButton(onClick = onPreferencesClick, modifier = circle) {
                     Icon(if (isSimpleMode) IcSettingsOff else Icons.Default.Settings,
                         stringResource(CoreUiStrings.settings), tint = ink)
                 }

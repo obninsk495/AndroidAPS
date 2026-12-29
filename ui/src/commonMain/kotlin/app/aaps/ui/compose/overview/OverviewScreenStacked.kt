@@ -1,5 +1,10 @@
 package app.aaps.ui.compose.overview
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import app.aaps.core.ui.compose.icons.IcBolus
+import app.aaps.core.ui.compose.icons.IcCarbs
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -178,8 +183,8 @@ fun OverviewScreenStacked(
             if (glass) {
                 SakharokReading(bgInfoState.bgInfo, bgInfoState.timeAgoText, night, calcProgress)
                 if (!details) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SakharokMetric("Инсулин", iobUiState.text.orEmpty(), Color(0xFF94D8FF), Modifier.weight(1f))
-                    SakharokMetric("Углеводы", cobUiState.text.orEmpty(), Color(0xFFFFCE91), Modifier.weight(1f))
+                    SakharokMetric(IcBolus, "Инсулин", iobUiState.text.orEmpty(), Color(0xFF94D8FF), Modifier.weight(1f))
+                    SakharokMetric(IcCarbs, "Углеводы", cobUiState.text.orEmpty(), Color(0xFFFFCE91), Modifier.weight(1f))
                 }
             }
             if (!glass || details) {
@@ -235,7 +240,7 @@ fun OverviewScreenStacked(
             }
             if (glass) {
                 TextButton(onClick = { details = !details }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (details) "Свернуть параметры" else "Профиль, цель и параметры петли", color = Color.White)
+                    Text(if (details) "Свернуть параметры  ⌃" else "Профиль и цель  ⌄", color = Color.White)
                 }
             }
             // On a client, the client status card comes before the status lights
@@ -248,7 +253,7 @@ fun OverviewScreenStacked(
                 }
                 AapsClientStatusCard(
                     statusData = nsClientStatus,
-                    flavorTint = flavorTint
+                    flavorTint = if (glass) Color(0x271ABCC5) else flavorTint
                 )
             }
 
@@ -282,7 +287,7 @@ fun OverviewScreenStacked(
                     key(hours) {
                         GraphsSection(
                             graphViewModel = graphViewModel, isSimpleMode = isSimpleMode,
-                            modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f), MaterialTheme.colorScheme.surface.copy(alpha = 0.93f)))),
                             iobText = iobUiState.text, cobText = cobUiState.text,
                             overlaidBarsHeight = overlaidBarsHeight, initialHours = hours
                         )
@@ -339,9 +344,12 @@ private fun Modifier.sakharokPanel(): Modifier {
 }
 
 @Composable
-private fun SakharokMetric(title: String, value: String, tint: Color, modifier: Modifier) {
+private fun SakharokMetric(icon: ImageVector, title: String, value: String, tint: Color, modifier: Modifier) {
     Column(modifier.sakharokPanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Text(title, color = tint, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp))
+            Text(title, color = tint, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
         Text(value.ifBlank { "—" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -387,7 +395,12 @@ private fun SakharokReading(bg: BgInfoData?, age: String, night: Boolean, progre
             modifier = Modifier.background(Color(0x88071830), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 6.dp))
         val size = if (bg.bgText.length > 4) 48 else if (night) 78 else 66
         val reading: @Composable () -> Unit = {
-            Text(bg.bgText, color = tint, fontWeight = FontWeight.SemiBold, fontSize = size.sp,
+            Text(bg.bgText, style = MaterialTheme.typography.displayLarge.copy(
+                shadow = if (stale) null else androidx.compose.ui.graphics.Shadow(
+                    color = (if (bg.bgRange == BgRange.IN_RANGE) mint else tint).copy(alpha = 0.28f),
+                    blurRadius = 24f
+                )
+            ), color = tint, fontWeight = FontWeight.SemiBold, fontSize = size.sp,
                 lineHeight = (size + 8).sp, textAlign = TextAlign.Center,
                 textDecoration = if (stale) TextDecoration.LineThrough else TextDecoration.None)
         }

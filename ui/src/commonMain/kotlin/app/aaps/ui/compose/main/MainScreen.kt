@@ -169,7 +169,8 @@ fun MainScreen(
 ) {
     LocalDateUtil.current
     val follower = LocalConfig.current.AAPSCLIENT
-    var useGlass by rememberSaveable { mutableStateOf(true) }
+    val fallbackStyle = rememberSaveable { mutableStateOf(true) }
+    var useGlass by (LocalSakharokGlass.current ?: fallbackStyle)
     var night by rememberSaveable { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -216,13 +217,22 @@ fun MainScreen(
                 onChangeStyle = { useGlass = !useGlass },
                 shortcuts = {
                     if (follower && quickLaunchItems.isNotEmpty()) {
-                        QuickLaunchToolbar(items = quickLaunchItems, onActionClick = { action ->
+                        val runQuick: (QuickLaunchAction) -> Unit = { action ->
                             scope.launch {
                                 drawerState.close()
                                 onDrawerClosed()
                                 onQuickLaunchActionClick(action)
                             }
-                        })
+                        }
+                        if (glassMenus()) {
+                            MenuGroup(Modifier.padding(horizontal = 16.dp)) {
+                                quickLaunchItems.forEachIndexed { index, item ->
+                                    if (index > 0) MenuRule()
+                                    MenuLine(item.label, item.icon, app.aaps.ui.compose.quickLaunch.resolveItemColor(item),
+                                        enabled = item.enabled, note = item.description, opensPage = false) { runQuick(item.action) }
+                                }
+                            }
+                        } else QuickLaunchToolbar(items = quickLaunchItems, onActionClick = runQuick)
                     }
                 },
                 showExit = mainViewModel.showExit

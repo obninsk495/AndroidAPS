@@ -1,5 +1,6 @@
 package app.aaps.ios.shell.ui
 
+import app.aaps.ui.compose.main.LocalSakharokGlass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -425,6 +426,7 @@ private fun AapsApp(app: StartedApp) {
     key(restart) {
     // iOS has no ambient application object, so the factory is provided here rather than found.
     CompositionLocalProvider(
+        LocalSakharokGlass provides remember { mutableStateOf(true) },
         LocalSakharokDiagnostics provides {
             NSNotificationCenter.defaultCenter.postNotificationName("SakharokDiagnostics", null)
         },
