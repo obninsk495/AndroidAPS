@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   full:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[tests only]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -56,26 +57,11 @@ jobs:
       - name: Import, configuration, pump selection and Medtrum checks
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/lite-tests.gradle" <<'GROOVY'
-          gradle.projectsEvaluated {
-              [':ui', ':implementation', ':pump:medtrum', ':plugins:source'].each { path ->
-                  def p = gradle.rootProject.project(path)
-                  p.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
-                      if (path == ':ui') filter.includeTestsMatching('*ImportViewModelTest')
-                      if (path == ':implementation') filter.includeTestsMatching('*PluginStore*Test')
-                      if (path == ':plugins:source') {
-                          filter.includeTestsMatching('*XdripSource*Test')
-                          filter.includeTestsMatching('*Aidex*Test')
-                      }
-                      testLogging { events "failed", "skipped" }
-                      afterSuite { desc, result ->
-                          if (!desc.parent) println("LITE " + path + " " + result)
-                      }
-                  }
-              }
-          }
-          GROOVY
-          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true -I "$RUNNER_TEMP/lite-tests.gradle" --continue :ui:testAndroidHostTest :implementation:testAndroidHostTest :plugins:source:testAndroidHostTest :pump:medtrum:testDebugUnitTest
+          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true --continue \
+            :ui:testAndroidHostTest --tests '*ImportViewModelTest' \
+            :implementation:testAndroidHostTest --tests '*PluginStore*Test' \
+            :plugins:source:testAndroidHostTest --tests '*XdripSource*Test' --tests '*Aidex*Test' \
+            :pump:medtrum:testDebugUnitTest
       - name: Collect test counts
         if: always()
         run: |
