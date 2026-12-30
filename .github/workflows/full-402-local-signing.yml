@@ -1,0 +1,42 @@
+name: AndroidAPS 4.0.2 full release (unsigned)
+on:
+  push:
+    branches: [aaps-android-full-4.0.2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: nightscout/AndroidAPS
+          ref: refs/tags/4.0.2
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "0ea8a1a175e3b9e6344517c39f6e660160b0e2f2"
+          git diff --exit-code
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Assemble stock fullRelease without a signing key
+        run: |
+          bash gradlew --no-daemon --console=plain --max-workers=3 :app:assembleFullRelease
+          apks=(app/build/outputs/apk/full/release/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" AAPS-4.0.2-full-unsigned.apk
+          unzip -tq AAPS-4.0.2-full-unsigned.apk
+          sha256sum AAPS-4.0.2-full-unsigned.apk > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AAPS-4.0.2-full-unsigned
+          path: |
+            AAPS-4.0.2-full-unsigned.apk
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
