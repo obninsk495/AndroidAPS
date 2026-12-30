@@ -1,5 +1,6 @@
 package app.aaps.ios.shell.ui
 
+import app.aaps.ui.compose.main.LocalSakharokGlass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,7 @@ import app.aaps.ui.compose.configuration.ConfigurationViewModel
 import app.aaps.ui.compose.insulinManagement.InsulinManagementViewModel
 import app.aaps.ui.compose.loopSheet.LoopActionViewModel
 import app.aaps.ui.compose.main.MainViewModel
+import app.aaps.ui.compose.main.LocalSakharokDiagnostics
 import app.aaps.ui.compose.main.OverviewScreen
 import app.aaps.ui.compose.maintenance.ImportViewModel
 import app.aaps.ui.compose.maintenance.MaintenanceViewModel
@@ -101,6 +103,9 @@ import kotlin.native.setUnhandledExceptionHook
 import kotlin.native.terminateWithUnhandledException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import app.aaps.plugins.sync.nsclientV3.NSClientV3Plugin
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
@@ -240,6 +245,7 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
     // Built once, outside the composition: a graph rebuilt on each recomposition would hand out new
     // singletons every frame - a new database wrapper, a new preference store.
     val graph = createGraphFactory<IosAppGraph.Factory>().create(nsSocketFactory, crashReporter)
+    (graph.nsClient as? NSClientV3Plugin)?.enableSakharokMinuteSensor()
     val viewModelFactory = ClientViewModelFactory(graph)
     val logger = graph.logger
 
@@ -272,6 +278,34 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
             // "BG readings missed" while Nightscout has the data (nightscout/AndroidAPS#5495).
             graph.localAlertUtils.preSnoozeAlarms()
             graph.periodicMaintenance.start(graph.appScope)
+            graph.jayBgAlarms.start(graph.appScope)
+            // Share only the sample timestamp. No BG, profile, credentials or URLs.
+            graph.appScope.launch {
+                var previous = 0L
+                var lastTrace = 0L
+                while (isActive) {
+                    try {
+                        val now = graph.dateUtil.now()
+                        val stamp = graph.persistenceLayer.getLastGlucoseValue()?.timestamp ?: 0L
+                        if (now - lastTrace >= 60_000L || now < lastTrace) {
+                            val age = if (stamp > 0L) (now - stamp) / 1000 else -1L
+                            logger.debug(LTag.CORE, "Sakharok pulse ageSec=$age gapSec=${if (lastTrace > 0L) (now - lastTrace) / 1000 else 0L}")
+                            lastTrace = now
+                        }
+                        if (stamp > 0L && stamp != previous && stamp <= now + 60_000L) {
+                            NSNotificationCenter.defaultCenter.postNotificationName(
+                                "SakharokReadingTime", stamp.toString()
+                            )
+                            previous = stamp
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        logger.error(LTag.CORE, "Sakharok monitoring check failed", error)
+                    }
+                    delay(15_000L)
+                }
+            }
         },
         startAutomation = { graph.automationRuntime.start() }
     ).run()
@@ -338,6 +372,13 @@ private fun startApp(nsSocketFactory: NsSocketFactory, crashReporter: CrashRepor
     // the failure screen call `startApp` a second time, but cannot leave two watchers behind: every
     // failure that screen handles is thrown while the store and the graph are built, far above this
     // line, so a run that reaches here is the only run that registers anything.
+    NSNotificationCenter.defaultCenter.addObserverForName(
+        name = "SakharokRefreshRequested",
+        `object` = null,
+        queue = NSOperationQueue.mainQueue,
+        usingBlock = { (graph.nsClient as? NSClientV3Plugin)?.requestSakharokCheck() }
+    )
+    NSNotificationCenter.defaultCenter.postNotificationName("SakharokGraphReady", null)
     IosForegroundWatcher(
         aapsLogger = logger,
         onResumeAfterGap = { awayMs ->
@@ -385,6 +426,10 @@ private fun AapsApp(app: StartedApp) {
     key(restart) {
     // iOS has no ambient application object, so the factory is provided here rather than found.
     CompositionLocalProvider(
+        LocalSakharokGlass provides remember { mutableStateOf(true) },
+        LocalSakharokDiagnostics provides {
+            NSNotificationCenter.defaultCenter.postNotificationName("SakharokDiagnostics", null)
+        },
         LocalMetroViewModelFactory provides viewModelFactory,
         // New with every rebuild, so the view models are rebuilt too, not only the screens
         LocalViewModelStoreOwner provides rememberOwnViewModelStoreOwner()

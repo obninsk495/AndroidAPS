@@ -148,4 +148,39 @@ class IosForegroundWatcherTest {
         // and a double `start` that registered twice would leave one behind.
         assertTrue(f.gaps.isEmpty())
     }
+
+    @Test
+    fun `pulses during a long background session avoid a reconnect`() {
+        val f = Fixture()
+        f.watcher.onBackground()
+        repeat(40) {
+            f.clock.advance(15_000)
+            f.watcher.onPulse()
+        }
+        f.watcher.onForeground()
+        assertTrue(f.gaps.isEmpty())
+    }
+
+    @Test
+    fun `late pulse before foreground preserves a suspension once`() {
+        val f = Fixture()
+        f.watcher.onBackground()
+        f.clock.advance(80_000)
+        f.watcher.onPulse()
+        f.clock.advance(200)
+        f.watcher.onForeground()
+        f.watcher.onForeground()
+        assertEquals(listOf(80_000L), f.gaps)
+    }
+
+    @Test
+    fun `fresh data after a pause cancels redundant reconnect`() {
+        val f = Fixture()
+        f.watcher.onBackground()
+        f.clock.advance(80_000)
+        f.watcher.onPulse()
+        f.watcher.onFreshSample()
+        f.watcher.onForeground()
+        assertTrue(f.gaps.isEmpty())
+    }
 }

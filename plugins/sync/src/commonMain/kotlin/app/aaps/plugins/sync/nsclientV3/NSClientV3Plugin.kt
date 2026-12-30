@@ -37,6 +37,8 @@ import app.aaps.core.interfaces.sync.Sync
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.scenes.ClientControlSendResult
+import app.aaps.core.keys.UnitDoubleKey
+import app.aaps.core.keys.KeysStrings
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.BooleanNonKey
 import app.aaps.core.keys.IntKey
@@ -208,6 +210,21 @@ class NSClientV3Plugin(
 
         /** Reads the saved load times. A key it does not know is skipped, see `readLastLoadedSrvModified`. */
         private val savedStateJson = Json { ignoreUnknownKeys = true }
+    }
+
+    // Opted in only by the iOS follower shell, before plugin startup.
+    var sakharokMinuteSensor = false
+        private set
+
+    // A scheduled iOS refresh wakes the existing poller, preserving all its rate and pause checks.
+    private val sakharokWake by lazy { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+
+    fun requestSakharokCheck() {
+        if (sakharokMinuteSensor) sakharokWake.trySend(Unit)
+    }
+
+    fun enableSakharokMinuteSensor() {
+        sakharokMinuteSensor = config.AAPSCLIENT
     }
 
     private var scope = CoroutineScope(aapsIoDispatcher + SupervisorJob())
@@ -397,6 +414,45 @@ class NSClientV3Plugin(
         // just ran, and the last glucose value is now read with a plain suspend call instead of
         // runBlocking on that thread. Cancelled with the scope in onStop.
         scope.launch {
+            if (sakharokMinuteSensor) {
+                // Use the ordinary poller when WS is down. Also check freshness when
+                // Socket.IO reports connected while entries have stopped arriving.
+                withTimeoutOrNull(30_000L) { sakharokWake.receive() }
+                var lastAttempt = 0L
+                var lastStamp = 0L
+                var misses = 0
+                while (isActive) {
+                    try {
+                        val stamp = persistenceLayer.getLastGlucoseValue()?.timestamp ?: 0L
+                        val now = dateUtil.now()
+                        if (stamp != lastStamp) {
+                            lastStamp = stamp
+                            misses = 0
+                        }
+                        val poll = needsPolling()
+                        val stale = stamp <= 0L || now - stamp >= 90_000L || stamp > now + 60_000L
+                        val interval = if (misses < 3) 60_000L else 120_000L
+                        if ((poll || stale) && (now < lastAttempt || now - lastAttempt >= interval) &&
+                            isAllowed && !preferences.get(NsclientBooleanKey.NsPaused) && !nsLoadExecutor.isRunning
+                        ) {
+                            lastAttempt = now
+                            if (stale) misses++
+                            if (poll || !initialLoadFinished) {
+                                executeLoop("MAIN_LOOP")
+                            } else {
+                                nsClientRepository.addLog("● BG RECOVERY", "WS up, checking entries via API")
+                                nsLoadExecutor.runChain(listOf(NsLoadStep.STATUS, NsLoadStep.LAST_MODIFICATION, NsLoadStep.BG))
+                            }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        aapsLogger.error(LTag.NSCLIENT, "Glucose freshness check failed", error)
+                    }
+                    withTimeoutOrNull(15_000L) { sakharokWake.receive() }
+                }
+                return@launch
+            }
             delay(T.mins(2).msecs())
             while (isActive) {
                 var refreshInterval = T.mins(5).msecs()
@@ -1326,6 +1382,25 @@ class NSClientV3Plugin(
                     BooleanKey.NsClientNotificationsFromAnnouncements.withNote { websocketNote() },
                     IntKey.NsClientAlarmStaleData,
                     IntKey.NsClientUrgentAlarmStaleData
+                )
+            ),
+            // Fork (Сахарок): the client's own BG alarms, see JayBgAlarms.
+            PreferenceSubScreenDef(
+                key = "jay_bg_alarms_settings",
+                title = KeysStrings.jay_bg_alarms_title,
+                items = listOf(
+                    BooleanKey.JayBgAlarms,
+                    BooleanKey.JayBgAlarmUrgentLow,
+                    UnitDoubleKey.JayBgAlarmUrgentLowMark,
+                    BooleanKey.JayBgAlarmLow,
+                    UnitDoubleKey.JayBgAlarmLowMark,
+                    BooleanKey.JayBgAlarmHigh,
+                    UnitDoubleKey.JayBgAlarmHighMark,
+                    BooleanKey.JayBgAlarmUrgentHigh,
+                    UnitDoubleKey.JayBgAlarmUrgentHighMark,
+                    IntKey.JayBgAlarmRepeat,
+                    StringKey.JayBgAlarmSound,
+                    StringKey.JayBgAlarmSoundUrgent
                 )
             ),
             // Remote control: the master's allow/stop switch. The rich control lives on the Authorized clients

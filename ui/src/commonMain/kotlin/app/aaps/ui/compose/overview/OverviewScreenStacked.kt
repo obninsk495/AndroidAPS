@@ -1,5 +1,37 @@
 package app.aaps.ui.compose.overview
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import app.aaps.core.ui.compose.icons.IcBolus
+import app.aaps.core.ui.compose.icons.IcCarbs
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
+import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.model.TrendArrow
+import app.aaps.core.interfaces.overview.graph.BgInfoData
+import app.aaps.core.interfaces.overview.graph.BgRange
+import app.aaps.core.ui.compose.LocalProfileUtil
+import app.aaps.ui.compose.components.bgSpokenDescription
+import androidx.compose.foundation.layout.Row
+import app.aaps.ui.compose.main.LocalSakharokStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -95,6 +127,10 @@ fun OverviewScreenStacked(
     val cobUiState by chipsViewModel.cobUiState.collectAsStateWithLifecycle()
     val statusState by statusViewModel.uiState.collectAsStateWithLifecycle()
 
+    val (modern, night) = LocalSakharokStyle.current
+    var details by rememberSaveable { mutableStateOf(false) }
+    var hours by rememberSaveable { mutableStateOf(6) }
+    val glass = config.AAPSCLIENT && modern && compactTopBar == null
     var statusExpanded by rememberSaveable { mutableStateOf(false) }
 
     // BG, the chips, the client card and the status lights stay at the top; only the graphs scroll, so
@@ -107,7 +143,7 @@ fun OverviewScreenStacked(
         val layout = headerLayout(maxWidth, insulinNow, tempTargetText, sensitivityUiState)
         val compact = layout == HeaderLayout.UNDER_BG
         // The pinned part grows with the font, the window does not
-        val pinned = !compact && maxHeight >= PINNED_LAYOUT_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val pinned = !glass && !compact && maxHeight >= PINNED_LAYOUT_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val scrollState = rememberScrollState()
         ScrollToTopOnStart(scrollState, enabled = !pinned)
         val graphs: @Composable () -> Unit = {
@@ -120,10 +156,11 @@ fun OverviewScreenStacked(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .then(if (glass) Modifier.padding(horizontal = 10.dp) else Modifier)
                 .then(if (pinned) Modifier else Modifier.verticalScroll(scrollState))
         ) {
             // The version above the content, in its own line, so it is not drawn over BG
-            Box(modifier = Modifier.fillMaxWidth()) {
+            if (!glass) Box(modifier = Modifier.fillMaxWidth()) {
                 VersionOverlay(modifier = Modifier.align(Alignment.CenterEnd))
             }
             ActiveSceneBanner(
@@ -137,47 +174,60 @@ fun OverviewScreenStacked(
                 formatDuration = formatDuration
             )
             eatReminderBanner()
-            // Right under the version line: the pill, then BG, the first thing looked at
-            OverviewHeader(
-                layout = layout,
-                runningMode = runningMode,
-                runningModeText = runningModeText,
-                runningModeRemaining = runningModeRemaining,
-                runningModeSceneManaged = runningModeSceneManaged,
-                smbState = smbState,
-                profileName = profileName,
-                isProfileModified = isProfileModified,
-                profileProgress = profileProgress,
-                sceneRunning = sceneRunning,
-                tempTargetText = tempTargetText,
-                tempTargetState = tempTargetState,
-                tempTargetProgress = tempTargetProgress,
-                tempTargetReason = tempTargetReason,
-                onOpenScenes = onOpenScenes,
-                insulinNow = insulinNow,
-                iobUiState = iobUiState,
-                cobUiState = cobUiState,
-                sensitivityUiState = sensitivityUiState,
-                onNavigate = onNavigate,
-                onTbrChipClick = onTbrChipClick,
-                onIobChipClick = onIobChipClick,
-                commandsAllowed = commandsAllowed,
-                updateProgress = updateProgressOf(calcProgress),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 8.dp),
-                horizontalPadding = 8.dp,
-                compactTopBar = compactTopBar,
-                bg = {
-                    BgInfoSection(
-                        bgInfo = bgInfoState.bgInfo,
-                        timeAgoText = bgInfoState.timeAgoText,
-                        updateProgress = updateProgressOf(calcProgress),
-                        ringArc = bgRingArc(runningMode)
-                    )
+            if (glass && !details) {
+                SakharokReading(bgInfoState.bgInfo, bgInfoState.timeAgoText, night, calcProgress)
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SakharokMetric(IcBolus, "Инсулин", iobUiState.text.orEmpty(), Color(0xFF94D8FF), Modifier.weight(1f))
+                    SakharokMetric(IcCarbs, "Углеводы", cobUiState.text.orEmpty(), Color(0xFFFFCE91), Modifier.weight(1f))
                 }
-            )
-
+            }
+            if (!glass || details) {
+                // Right under the version line: the pill, then BG, the first thing looked at
+                OverviewHeader(
+                    layout = layout,
+                    runningMode = runningMode,
+                    runningModeText = runningModeText,
+                    runningModeRemaining = runningModeRemaining,
+                    runningModeSceneManaged = runningModeSceneManaged,
+                    smbState = smbState,
+                    profileName = profileName,
+                    isProfileModified = isProfileModified,
+                    profileProgress = profileProgress,
+                    sceneRunning = sceneRunning,
+                    tempTargetText = tempTargetText,
+                    tempTargetState = tempTargetState,
+                    tempTargetProgress = tempTargetProgress,
+                    tempTargetReason = tempTargetReason,
+                    onOpenScenes = onOpenScenes,
+                    insulinNow = insulinNow,
+                    iobUiState = iobUiState,
+                    cobUiState = cobUiState,
+                    sensitivityUiState = sensitivityUiState,
+                    onNavigate = onNavigate,
+                    onTbrChipClick = onTbrChipClick,
+                    onIobChipClick = onIobChipClick,
+                    commandsAllowed = commandsAllowed,
+                    updateProgress = updateProgressOf(calcProgress),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 8.dp),
+                    horizontalPadding = 8.dp,
+                    compactTopBar = compactTopBar,
+                    bg = {
+                        BgInfoSection(
+                            bgInfo = bgInfoState.bgInfo,
+                            timeAgoText = bgInfoState.timeAgoText,
+                            updateProgress = updateProgressOf(calcProgress),
+                            ringArc = bgRingArc(runningMode)
+                        )
+                    }
+                )
+            }
+            if (glass) {
+                TextButton(onClick = { details = !details }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (details) "Свернуть параметры  ⌃" else "Профиль и цель  ⌄", color = Color.White)
+                }
+            }
             // On a client, the client status card comes before the status lights
             if (config.AAPSCLIENT) {
                 val nsClientStatus by graphViewModel.nsClientStatusFlow.collectAsStateWithLifecycle()
@@ -188,7 +238,7 @@ fun OverviewScreenStacked(
                 }
                 AapsClientStatusCard(
                     statusData = nsClientStatus,
-                    flavorTint = flavorTint
+                    flavorTint = if (glass) Color(0x271ABCC5) else flavorTint
                 )
             }
 
@@ -206,7 +256,29 @@ fun OverviewScreenStacked(
                 onExpandedChange = { statusExpanded = it }
             )
 
-            if (pinned) {
+            if (glass) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp).sakharokPanel()) {
+                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (period in listOf(3, 6, 12)) {
+                            TextButton(
+                                onClick = { hours = period },
+                                modifier = Modifier.weight(1f).semantics { selected = hours == period }.background(
+                                    if (hours == period) Color.White.copy(alpha = 0.21f) else Color.Transparent,
+                                    RoundedCornerShape(24.dp)
+                                )
+                            ) { Text("$period ч", color = Color.White, fontWeight = if (hours == period) FontWeight.Bold else FontWeight.Normal) }
+                        }
+                    }
+                    key(hours) {
+                        GraphsSection(
+                            graphViewModel = graphViewModel, isSimpleMode = isSimpleMode,
+                            modifier = Modifier.background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f), MaterialTheme.colorScheme.surface.copy(alpha = 0.93f)))),
+                            iobText = iobUiState.text, cobText = cobUiState.spokenText(),
+                            overlaidBarsHeight = overlaidBarsHeight, initialHours = hours
+                        )
+                    }
+                }
+            } else if (pinned) {
                 // Only the graphs scroll
                 Column(
                     modifier = Modifier
@@ -232,3 +304,95 @@ fun OverviewScreenStacked(
  */
 private val PINNED_LAYOUT_MIN_HEIGHT = 600.dp
 
+
+private fun Modifier.sakharokPanel(): Modifier {
+    val shape = RoundedCornerShape(24.dp)
+    return clip(shape)
+        .background(Brush.linearGradient(listOf(Color(0x2FFFFFFF), Color(0x0FFFFFFF))))
+        .border(1.dp, Color(0x42FFFFFF), shape)
+}
+
+@Composable
+private fun SakharokMetric(icon: ImageVector, title: String, value: String, tint: Color, modifier: Modifier) {
+    Column(modifier.sakharokPanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp))
+            Text(title, color = tint, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
+        Text(value.ifBlank { "—" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SakharokReading(bg: BgInfoData?, age: String, night: Boolean, progress: Int) {
+    val unit = if (LocalProfileUtil.current.units == GlucoseUnit.MMOL) "ммоль/л" else "мг/дл"
+    val mint = Color(0xFF84FFDD)
+    val warning = Color(0xFFFFCA82)
+    if (bg == null) {
+        Text("Нет данных глюкозы", color = warning, modifier = Modifier.padding(12.dp))
+        return
+    }
+    val stale = bg.isOutdated
+    val tint = when {
+        stale -> warning
+        bg.bgRange == BgRange.LOW -> Color(0xFFFF9EAE)
+        bg.bgRange == BgRange.HIGH -> warning
+        night -> mint
+        else -> Color.White
+    }
+    val trend = when (bg.trendArrow) {
+        TrendArrow.FLAT -> "→"
+        TrendArrow.FORTY_FIVE_UP -> "↗"
+        TrendArrow.FORTY_FIVE_DOWN -> "↘"
+        TrendArrow.SINGLE_UP -> "↑"
+        TrendArrow.SINGLE_DOWN -> "↓"
+        TrendArrow.DOUBLE_UP -> "↑↑"
+        TrendArrow.DOUBLE_DOWN -> "↓↓"
+        TrendArrow.TRIPLE_UP -> "↑↑↑"
+        TrendArrow.TRIPLE_DOWN -> "↓↓↓"
+        else -> ""
+    }
+    val spoken = bgSpokenDescription(
+        bgText = bg.bgText, range = bg.bgRange, trend = bg.trendDescription,
+        deltaText = bg.deltaText, timeAgo = age, isOutdated = stale
+    )
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (stale) "Данные устарели · $age" else if (age.trim() == "0 мин назад") "Меньше минуты назад" else age,
+            textAlign = TextAlign.Center,
+            color = if (stale) warning else mint,
+            modifier = Modifier.background(Color(0x88071830), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 6.dp))
+        val size = if (bg.bgText.length > 4) 48 else if (night) 78 else 66
+        val reading: @Composable () -> Unit = {
+            Text(bg.bgText, style = MaterialTheme.typography.displayLarge.copy(
+                shadow = if (stale) null else androidx.compose.ui.graphics.Shadow(
+                    color = (if (bg.bgRange == BgRange.IN_RANGE) mint else tint).copy(alpha = 0.28f),
+                    blurRadius = 24f
+                )
+            ), color = tint, fontWeight = FontWeight.SemiBold, fontSize = size.sp,
+                lineHeight = (size + 8).sp, textAlign = TextAlign.Center,
+                textDecoration = if (stale) TextDecoration.LineThrough else TextDecoration.None)
+        }
+        val arrow: @Composable () -> Unit = {
+            if (!stale && trend.isNotEmpty()) Text(trend, fontSize = 32.sp,
+                color = if (bg.bgRange == BgRange.IN_RANGE) mint else tint)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val estimatedWidth = (size * bg.bgText.length * 0.62f + trend.length * 32 + 12) * LocalDensity.current.fontScale
+            if (estimatedWidth > maxWidth.value) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    reading()
+                    arrow()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    reading()
+                    arrow()
+                }
+            }
+        }
+        val change = bg.deltaText
+        Text(if (stale || change.isNullOrBlank()) unit else "$unit    ·    $change", color = Color.White)
+        if (progress in 1..99) Text("Обновление $progress%", color = Color.White, fontSize = 12.sp)
+    }
+}

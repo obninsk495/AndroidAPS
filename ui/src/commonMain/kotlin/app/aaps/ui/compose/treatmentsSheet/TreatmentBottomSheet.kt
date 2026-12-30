@@ -1,5 +1,10 @@
 package app.aaps.ui.compose.treatmentsSheet
 
+import app.aaps.ui.compose.main.MenuGroup
+import app.aaps.ui.compose.main.MenuLine
+import app.aaps.ui.compose.main.MenuRule
+import app.aaps.ui.compose.main.glassMenus
+import app.aaps.ui.compose.main.menuBase
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +81,7 @@ fun TreatmentBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = menuBase()
     ) {
         if (showSettings && treatmentButtonsDef != null) {
             TreatmentSettingsContent(
@@ -180,7 +185,15 @@ internal fun TreatmentSelectionContent(
             else item.disabledReason?.let { reason ->
                 if (item.detail != null) "${item.detail} — $reason" else reason
             } ?: item.detail
-            ListItem(
+            if (glassMenus()) {
+                MenuGroup(Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) {
+                    MenuLine(item.buttonText, itemIcon, itemColor, enabled = itemEnabled,
+                        note = supportingText, opensPage = false) {
+                        onDismiss()
+                        onNavigate(NavigationRequest.QuickWizard(item.guid))
+                    }
+                }
+            } else ListItem(
                 headlineContent = {
                     Text(
                         text = item.buttonText,
@@ -330,6 +343,16 @@ private fun TreatmentItem(
     // has remote control off. Local items (CGM, Calibration) use the default ALWAYS visibility → stay enabled.
     val effectiveEnabled = enabled &&
         (masterEditingEnabled() || elementType.visibility != ElementVisibility.MASTER_OR_PAIRED_CLIENT)
+    if (glassMenus()) {
+        MenuGroup(Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) {
+            MenuLine(stringResourceOrNull(elementType.label()).orEmpty(), elementType.icon(), color,
+                enabled = effectiveEnabled, note = stringResourceOrNull(desc), opensPage = false) {
+                onDismiss()
+                onClick()
+            }
+        }
+        return
+    }
     ListItem(
         headlineContent = {
             Text(

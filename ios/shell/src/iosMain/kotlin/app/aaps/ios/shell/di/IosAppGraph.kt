@@ -42,6 +42,7 @@ import app.aaps.core.objects.di.CoreObjectsGraph
 import app.aaps.core.ui.compose.pump.PumpCommunicationStatus
 import app.aaps.database.AppRepository
 import app.aaps.database.di.IosAppDatabaseBuilder
+import app.aaps.implementation.alerts.JayBgAlarms
 import app.aaps.implementation.maintenance.PeriodicMaintenance
 import app.aaps.implementation.maintenance.cloud.AuthBrowser
 import app.aaps.implementation.notifications.SnackbarNotificationFallback
@@ -164,6 +165,8 @@ interface IosAppGraph : MetroViewModelMultibindings {
     val automationRuntime: AutomationRuntime
     // The periodic housekeeping shared with Android, and the scope the shell drives it on.
     val periodicMaintenance: PeriodicMaintenance
+    // Fork (Сахарок): the client's own BG alarms, started next to the periodic maintenance.
+    val jayBgAlarms: JayBgAlarms
 
     /**
      * The local alarms, for one call Android makes and this shell has to make too:

@@ -131,6 +131,9 @@ enum class NotificationId(
 
     // CGM
     BG_READINGS_MISSED(URGENT, CGM),
+    // Fork (Сахарок): the client's own BG alarms, one per side so a low and a high never replace each other.
+    JAY_BG_LOW_ALARM(URGENT, CGM),
+    JAY_BG_HIGH_ALARM(URGENT, CGM),
     SENSOR_CHANGE_DETECTED(NORMAL, CGM),
 
     // CGM — Aidex

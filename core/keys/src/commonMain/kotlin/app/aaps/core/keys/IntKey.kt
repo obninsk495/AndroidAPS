@@ -433,6 +433,8 @@ enum class IntKey(
     BgSourceRandomInterval(key = "randombg_interval_min", defaultValue = 5, min = 1, max = 15, title = KeysStrings.pref_title_random_bg_interval, defaultedBySM = true, unitType = UnitType.MIN),
     NsClientAlarmStaleData(key = "ns_alarm_stale_data_value", defaultValue = 16, min = 15, max = 120, title = KeysStrings.pref_title_alarm_stale_data, unitType = UnitType.MIN),
     NsClientUrgentAlarmStaleData(key = "ns_alarm_urgent_stale_data_value", defaultValue = 31, min = 30, max = 180, title = KeysStrings.pref_title_urgent_alarm_stale_data, unitType = UnitType.MIN),
+    // Fork (Сахарок): how long to wait before ringing again while BG stays past a threshold.
+    JayBgAlarmRepeat(key = "jay_bg_alarm_repeat", defaultValue = 5, min = 1, max = 60, title = KeysStrings.pref_title_jay_alarm_repeat, unitType = UnitType.MIN),
 
     SiteRotationUserProfile(
         key = "site_rotation_user_profile",
