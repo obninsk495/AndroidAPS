@@ -1,0 +1,33 @@
+name: Medtrum wizard recovery tests
+on:
+  push:
+    branches: [sakharok-medtrum-resume-402]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true :pump:medtrum:testDebugUnitTest
+      - if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          suites=[ET.parse(f).getroot() for f in pathlib.Path('pump/medtrum/build/test-results/testDebugUnitTest').glob('TEST-*.xml')]
+          print({k:sum(int(s.get(k,0)) for s in suites) for k in ('tests','failures','errors','skipped')})
+          wizard = next(s for s in suites if s.get('name').endswith('.MedtrumPatchViewModelTest'))
+          print(wizard.attrib)
+          for t in wizard.iter('testcase'):
+              print(t.get('name'))
+              for failure in t.iter('failure'): print(failure.text[:900])
+          assert int(wizard.get('skipped')) == 0 and len(list(wizard.iter('testcase'))) >= 6
+          PY

@@ -43,15 +43,6 @@ fun PrimeStep(
 
     var unexpectedStateMessage by remember { mutableStateOf<String?>(null) }
 
-    // Trigger startPrime when entering PRIMING step
-    // Note: use Unit as key to only trigger once when entering the step, not on every patchStep change
-    // To avoid sending repeated commands and triggering errors and other unintended consequences
-    LaunchedEffect(Unit) {
-        if (patchStep == PatchStep.PRIMING) {
-            viewModel.startPrime()
-        }
-    }
-
     // Auto-navigate on primed and handle unexpected states
     LaunchedEffect(setupStep) {
         when (patchStep) {
@@ -90,7 +81,7 @@ fun PrimeStep(
     PrimeStepContent(
         state = state,
         primeProgress = primeProgress,
-        onStartPrime = { viewModel.moveStep(PatchStep.PRIMING) },
+        onStartPrime = viewModel::startPrime,
         onNext = { viewModel.moveAfterPriming() },
         onCancel = onCancel
     )

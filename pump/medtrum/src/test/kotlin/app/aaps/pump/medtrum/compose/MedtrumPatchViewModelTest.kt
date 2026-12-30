@@ -169,14 +169,18 @@ internal class MedtrumPatchViewModelTest {
     @Test
     fun primedWhileTheLinkIsSetUpAgain_movesOnWhenTheLinkIsReady() = runBlocking<Unit> {
         wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.PRIMED)
+        sut.forceMoveStep(PatchStep.PRIME)
         sut.forceMoveStep(PatchStep.PRIMING)
         sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMED)
         whenever(service.isConnected).thenReturn(false)
+        whenever(service.wizardSessionReady(11L, 22L)).thenReturn(false)
         // What the prime screen does when it sees "primed".
         sut.moveStep(PatchStep.PRIME_COMPLETE)
         assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIMING)
 
         whenever(service.isConnected).thenReturn(true)
+        whenever(service.wizardSessionReady(11L, 22L)).thenReturn(true)
         linkGoes(ConnectionState.CONNECTED)
 
         withTimeout(2000) { sut.patchStep.first { it == PatchStep.PRIME_COMPLETE } }
@@ -400,5 +404,84 @@ internal class MedtrumPatchViewModelTest {
         assertThat(MedtrumPatchViewModel.setupStepFor(MedtrumPumpState.ACTIVE, true, step)).isEqualTo(MedtrumPatchViewModel.SetupStep.ACTIVATED)
         assertThat(MedtrumPatchViewModel.setupStepFor(MedtrumPumpState.ACTIVE_ALT, true, step)).isEqualTo(MedtrumPatchViewModel.SetupStep.ACTIVATED)
         assertThat(MedtrumPatchViewModel.setupStepFor(MedtrumPumpState.STOPPED, true, step)).isEqualTo(MedtrumPatchViewModel.SetupStep.STOPPED)
+    }
+
+    private fun primeFixture(state: MedtrumPumpState) {
+        whenever(medtrumPump.pumpSN).thenReturn(11L)
+        whenever(medtrumPump.patchSessionToken).thenReturn(22L)
+        whenever(medtrumPump.pumpState).thenReturn(state)
+        whenever(service.isConnected).thenReturn(true)
+        whenever(service.wizardSessionReady(11L, 22L)).thenReturn(true)
+    }
+
+    @Test fun reconnectWaitsForHandshakeAndNeverResends() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.PRIMED)
+        sut.forceMoveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMED)
+        whenever(service.isConnected).thenReturn(false)
+        sut.resumePrimeFromStatus()
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.RETRY_ACTIVATION_CONNECT)
+        whenever(service.isConnected).thenReturn(true)
+        sut.resumePrimeFromStatus()
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIME_COMPLETE)
+        sut.startPrime()
+        verify(service, never()).startPrime()
+    }
+
+    @Test fun ongoingPrimeIsOnlyObserved() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.PRIMING)
+        sut.forceMoveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMING)
+        sut.resumePrimeFromStatus()
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIMING)
+        sut.startPrime()
+        verify(service, never()).startPrime()
+    }
+
+    @Test fun changedSessionCannotCompleteOrSend() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.PRIMED)
+        sut.forceMoveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMED)
+        whenever(service.wizardSessionReady(11L, 22L)).thenReturn(false)
+        sut.resumePrimeFromStatus()
+        assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.RETRY_ACTIVATION_CONNECT)
+        verify(service, never()).startPrime()
+    }
+
+    @Test fun cachedCompletionWithResetPumpCannotAdvance() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.FILLED)
+        sut.forceMoveStep(PatchStep.PRIME)
+        sut.forceMoveStep(PatchStep.PRIMING)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMED)
+        sut.moveStep(PatchStep.PRIME_COMPLETE)
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIMING)
+        assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
+        verify(service, never()).startPrime()
+    }
+
+    @Test fun explicitStartIsSingleShot() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.FILLED)
+        whenever(service.startPrime()).thenReturn(true)
+        sut.forceMoveStep(PatchStep.PRIME)
+        sut.startPrime()
+        sut.startPrime()
+        verify(service, timeout(2000).times(1)).startPrime()
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIMING)
+    }
+
+    @Test fun lostSessionWithPriorPrimingCannotStartAgain() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.FILLED)
+        whenever(medtrumPump.patchPrimed).thenReturn(true)
+        sut.forceMoveStep(PatchStep.PRIME)
+        sut.startPrime()
+        assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
+        verify(service, never()).startPrime()
     }
 }

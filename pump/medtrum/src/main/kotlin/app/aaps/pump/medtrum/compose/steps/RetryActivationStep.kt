@@ -45,13 +45,14 @@ fun RetryActivationStep(
         }
     }
 
-    LaunchedEffect(setupStep) {
+    val link by viewModel.medtrumPump.connectionStateFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(setupStep, link, patchStep) {
         if (patchStep == PatchStep.RETRY_ACTIVATION_CONNECT) {
             when (setupStep) {
                 MedtrumPatchViewModel.SetupStep.INITIAL -> Unit
                 MedtrumPatchViewModel.SetupStep.FILLED -> viewModel.forceMoveStep(PatchStep.SELECT_INSULIN)
-                MedtrumPatchViewModel.SetupStep.PRIMING -> viewModel.forceMoveStep(PatchStep.PRIMING)
-                MedtrumPatchViewModel.SetupStep.PRIMED -> viewModel.forceMoveStep(PatchStep.PRIME_COMPLETE)
+                MedtrumPatchViewModel.SetupStep.PRIMING,
+                MedtrumPatchViewModel.SetupStep.PRIMED -> viewModel.resumePrimeFromStatus()
                 MedtrumPatchViewModel.SetupStep.ACTIVATED -> viewModel.completeRetriedActivation()
 
                 else -> unexpectedStateMessage = setupStep.toString()

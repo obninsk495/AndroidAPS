@@ -123,6 +123,19 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
+    // Never persist or log this proof. A successful subscription follows authorization
+    // and a fresh SynchronizePacket even if StateFlow suppresses an identical pump state.
+    private class WizardLink(val serial: Long, val session: Long)
+    @Volatile private var pendingWizardLink: WizardLink? = null
+    @Volatile private var verifiedWizardLink: WizardLink? = null
+
+    internal fun wizardSessionReady(serial: Long, session: Long): Boolean {
+        val link = verifiedWizardLink ?: return false
+        return isConnected && serial != 0L && session != 0L &&
+            link.serial == serial && link.session == session &&
+            medtrumPump.pumpSN == serial && medtrumPump.patchSessionToken == session
+    }
+
     val isConnected: Boolean
         get() = medtrumPump.connectionState == ConnectionState.CONNECTED
     val isConnecting: Boolean
@@ -870,6 +883,8 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
     }
 
     override fun onDisconnected() {
+        verifiedWizardLink = null
+        pendingWizardLink = null
         aapsLogger.debug(LTag.PUMPCOMM, "<<<<< onDisconnected")
         currentState.onDisconnected()
     }
@@ -1003,6 +1018,8 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
 
         override fun onEnter() {
             aapsLogger.debug(LTag.PUMPCOMM, "Medtrum Service reached AuthState")
+            verifiedWizardLink = null
+            pendingWizardLink = WizardLink(medtrumPump.pumpSN, medtrumPump.patchSessionToken)
             mPacket = AuthorizePacket(injector)
             mPacket?.getRequest()?.let { bleTransport.sendMessage(it) }
             scope.launch {
@@ -1196,6 +1213,8 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
                 // Success!
                 responseHandled = true
                 responseSuccess = true
+                verifiedWizardLink = pendingWizardLink
+                pendingWizardLink = null
                 toState(ReadyState())
             } else if (mPacket?.failed == true) {
                 // Failure

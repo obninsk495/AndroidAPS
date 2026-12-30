@@ -170,6 +170,32 @@ class MedtrumPatchViewModel(
     private var oldPatchStep: PatchStep? = null
     private var mInitPatchStep: PatchStep? = null
     private var connectRetryCounter = 0
+    private class WizardSession(val serial: Long, val token: Long)
+    @Volatile private var wizardSession: WizardSession? = null
+
+    private fun sessionReady(session: WizardSession?, service: MedtrumService?): Boolean =
+        session != null && service != null && session === wizardSession &&
+            service.wizardSessionReady(session.serial, session.token)
+
+    private fun confirmedPrime(): Boolean =
+        sessionReady(wizardSession, medtrumService) &&
+            _setupStep.value == SetupStep.PRIMED &&
+            medtrumPump.pumpState in listOf(MedtrumPumpState.PRIMED, MedtrumPumpState.EJECTED)
+
+    internal fun resumePrimeFromStatus() {
+        if (_patchStep.value != PatchStep.RETRY_ACTIVATION_CONNECT) return
+        val service = medtrumService ?: return
+        if (!service.isConnected) return
+        if (!sessionReady(wizardSession, service)) {
+            updateSetupStep(SetupStep.ERROR)
+            return
+        }
+        when (medtrumPump.pumpState) {
+            MedtrumPumpState.PRIMING -> if (_setupStep.value == SetupStep.PRIMING) moveStep(PatchStep.PRIMING)
+            MedtrumPumpState.PRIMED, MedtrumPumpState.EJECTED -> if (confirmedPrime()) moveStep(PatchStep.PRIME_COMPLETE)
+            else -> Unit
+        }
+    }
 
     init {
         scope.launch {
@@ -236,6 +262,10 @@ class MedtrumPatchViewModel(
     }
 
     fun moveStep(newPatchStep: PatchStep) {
+        if (newPatchStep == PatchStep.PRIME_COMPLETE && !confirmedPrime()) {
+            if (medtrumService?.isConnected == true) updateSetupStep(SetupStep.ERROR)
+            return
+        }
         oldPatchStep = _patchStep.value
 
         if (oldPatchStep != newPatchStep) {
@@ -340,6 +370,7 @@ class MedtrumPatchViewModel(
     }
 
     fun reset() {
+        wizardSession = null
         aapsLogger.info(LTag.PUMP, "reset: clearing state for new workflow session")
         _patchStep.value = null
         _setupStep.value = SetupStep.INITIAL
@@ -405,18 +436,32 @@ class MedtrumPatchViewModel(
         }
     }
 
+    // Entry into a composable (rotation, back stack or link recovery) must never send a command.
+    @Synchronized
     fun startPrime() {
+        if (_patchStep.value != PatchStep.PRIME) return
+        val service = medtrumService
+        val session = wizardSession
+        if (service == null || !sessionReady(session, service) ||
+            medtrumPump.pumpState != MedtrumPumpState.FILLED || medtrumPump.patchPrimed
+        ) {
+            updateSetupStep(SetupStep.ERROR)
+            return
+        }
+        moveStep(PatchStep.PRIMING)
+        if (_patchStep.value != PatchStep.PRIMING) return
         scope.launch {
-            if (medtrumPump.pumpState == MedtrumPumpState.PRIMING) {
-                aapsLogger.info(LTag.PUMP, "startPrime: already priming!")
-            } else {
-                if (medtrumService?.startPrime() == true) {
-                    aapsLogger.info(LTag.PUMP, "startPrime: success!")
-                } else {
-                    aapsLogger.info(LTag.PUMP, "startPrime: failure!")
-                    updateSetupStep(SetupStep.ERROR)
-                }
+            if (session !== wizardSession || _patchStep.value != PatchStep.PRIMING) return@launch
+            if (service !== medtrumService || !sessionReady(session, service) ||
+                medtrumPump.pumpState != MedtrumPumpState.FILLED || medtrumPump.patchPrimed
+            ) {
+                updateSetupStep(SetupStep.ERROR)
+                return@launch
             }
+            val accepted = service.startPrime()
+            if (!accepted && session === wizardSession && _patchStep.value == PatchStep.PRIMING &&
+                service.isConnected && medtrumPump.pumpState == MedtrumPumpState.FILLED
+            ) updateSetupStep(SetupStep.ERROR)
         }
     }
 
@@ -586,6 +631,10 @@ class MedtrumPatchViewModel(
 
     /** Navigate from ATTACH to SITE_LOCATION if enabled, otherwise straight to ACTIVATE. */
     fun moveAfterPriming() {
+        if (_patchStep.value != PatchStep.PRIME_COMPLETE || !confirmedPrime()) {
+            updateSetupStep(SetupStep.ERROR)
+            return
+        }
         moveStep(if (showSiteLocationStep) PatchStep.SITE_LOCATION else PatchStep.ATTACH_PATCH)
     }
 
@@ -695,6 +744,11 @@ class MedtrumPatchViewModel(
             _title.value = stringResId
         }
 
+        if (newStep == PatchStep.PRIME || newStep == PatchStep.RETRY_ACTIVATION_CONNECT) {
+            wizardSession = WizardSession(medtrumPump.pumpSN, medtrumPump.patchSessionToken)
+        } else if (newStep == PatchStep.CANCEL || newStep == PatchStep.COMPLETE || newStep == PatchStep.PREPARE_PATCH) {
+            wizardSession = null
+        }
         _patchStep.value = newStep
         _canGoBack.value = newStep in listOf(
             PatchStep.BLE_SCAN,
