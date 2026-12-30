@@ -135,10 +135,8 @@ fun MainNavigationBar(
             },
             label = {
                 val label = stringResource(CoreUiStrings.manage)
-                if (glass && label == "Управление") {
-                    Text("Управл.", modifier = Modifier.clearAndSetSemantics { contentDescription = label },
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else NavLabel(label)
+                if (LocalSakharokGlass.current != null && label == "Управление") FitManageLabel(label)
+                    else NavLabel(label)
             },
             colors = navColors
         )
@@ -287,7 +285,7 @@ fun MainNavigationBar(
                 },
                 label = { NavLabel(stringResource(UiStrings.permission_nav_label)) },
                 colors = navColors.copy(
-                    unselectedIconColor = if (glass) androidx.compose.ui.graphics.lerp(Color(0xFF09A9A3), MaterialTheme.colorScheme.onSurface, 0.32f) else MaterialTheme.colorScheme.error,
+                    unselectedIconColor = MaterialTheme.colorScheme.error,
                     unselectedTextColor = MaterialTheme.colorScheme.error,
                 )
             )
@@ -326,3 +324,21 @@ private fun NavLabel(text: String) {
  */
 private fun Modifier.badgeState(state: String?): Modifier =
     if (state != null) semantics { stateDescription = state } else this
+
+
+@Composable
+private fun FitManageLabel(label: String) {
+    LimitFontScale(LABEL_MAX_FONT_SCALE) {
+        androidx.compose.ui.layout.Layout(
+            modifier = Modifier.clearAndSetSemantics { contentDescription = label },
+            content = {
+                Text(label, maxLines = 1, softWrap = false)
+                Text("Управл.", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        ) { measurables, constraints ->
+            val fits = measurables.first().maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
+            val chosen = measurables[if (fits) 0 else 1].measure(constraints)
+            layout(chosen.width, chosen.height) { chosen.placeRelative(0, 0) }
+        }
+    }
+}

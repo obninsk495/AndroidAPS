@@ -1,5 +1,8 @@
 package app.aaps.ui.compose.overview
 
+import app.aaps.ui.compose.main.LocalSakharokGlass
+import app.aaps.ui.compose.main.SakharokLayout
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -107,7 +110,11 @@ fun OverviewScreenStacked(
         val layout = headerLayout(maxWidth, insulinNow, tempTargetText, sensitivityUiState)
         val compact = layout == HeaderLayout.UNDER_BG
         // The pinned part grows with the font, the window does not
-        val pinned = !compact && maxHeight >= PINNED_LAYOUT_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val pinned = if (LocalSakharokGlass.current != null) {
+            // Reserve the measured dock and shortcuts. Ignore the animated top bar to avoid feedback on scroll.
+            SakharokLayout.pinHeader(maxHeight.value, paddingValues.calculateBottomPadding().value,
+                LocalDensity.current.fontScale, compact, statusExpanded)
+        } else !compact && maxHeight >= PINNED_LAYOUT_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val scrollState = rememberScrollState()
         ScrollToTopOnStart(scrollState, enabled = !pinned)
         val graphs: @Composable () -> Unit = {

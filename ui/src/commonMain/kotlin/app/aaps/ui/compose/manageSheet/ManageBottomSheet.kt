@@ -1,5 +1,8 @@
 package app.aaps.ui.compose.manageSheet
 
+import app.aaps.ui.compose.main.LocalSakharokGlass
+import app.aaps.ui.compose.main.SakharokLayout
+
 import app.aaps.ui.compose.main.MenuGroup
 import app.aaps.ui.compose.main.MenuLine
 import app.aaps.ui.compose.main.MenuRule
@@ -109,6 +112,7 @@ fun ManageBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = if (LocalSakharokGlass.current != null) 840.dp else androidx.compose.material3.BottomSheetDefaults.SheetMaxWidth,
         containerColor = menuBase()
     ) {
         ManageBottomSheetContent(
@@ -498,7 +502,7 @@ private fun ReadOnlyRoleBanner() {
 private val careportalElements = listOf(ElementType.BG_CHECK, ElementType.NOTE, ElementType.EXERCISE, ElementType.QUESTION, ElementType.ANNOUNCEMENT)
 
 /**
- * Lays out composable items in a 2-column grid with equal-height rows. Items this phone's role cannot use are left out
+ * Lays out composable items in one or two columns with equal-height rows. Items this phone's role cannot use are left out
  * before the layout (see [GridSectionScope.add]), so no gap is left; [header] is drawn only when an item is left.
  */
 @Composable
@@ -510,38 +514,30 @@ private fun GridSection(
     val items = GridSectionScope(LocalClientRole.current).apply(content).items
     if (items.isEmpty()) return
     header?.invoke()
-    if (glassMenus()) {
-        MenuGroup(modifier) {
-            items.forEachIndexed { index, item ->
-                if (index > 0) MenuRule()
-                item(Modifier.fillMaxWidth())
-            }
-        }
-        return
-    }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-    ) {
-        items.chunked(2).forEach { rowItems ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-            ) {
-                rowItems.forEach { item ->
-                    item(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
+    val glass = glassMenus()
+    val adaptive = LocalSakharokGlass.current != null
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = if (adaptive) SakharokLayout.columns(
+            maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale, glass
+        ) else 2
+        val rows: @Composable () -> Unit = {
+            items.chunked(columns).forEachIndexed { index, cells ->
+                if (glass && index > 0) MenuRule()
+                if (columns == 1) {
+                    cells.first()(Modifier.fillMaxWidth())
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
+                    ) {
+                        cells.forEach { cell -> cell(Modifier.weight(1f).fillMaxHeight()) }
+                        if (cells.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
+        if (glass) MenuGroup { rows() }
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { rows() }
     }
 }
 

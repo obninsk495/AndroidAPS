@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true --continue \
-            :ui:testAndroidHostTest --tests '*ImportViewModelTest' \
+            :ui:testAndroidHostTest --tests '*ImportViewModelTest' --tests '*SakharokLayoutTest' \
             :implementation:testAndroidHostTest --tests '*PluginStore*Test' \
             :plugins:source:testAndroidHostTest --tests '*XdripSource*Test' --tests '*Aidex*Test' \
             :pump:medtrum:testDebugUnitTest
@@ -74,7 +74,7 @@ jobs:
           PY
   smoke:
     needs: full
-    if: always() && (needs.full.result == 'success' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[smoke only]')))
+    if: needs.full.result == 'success'
     permissions:
       actions: read
       contents: read
@@ -84,8 +84,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Sakharok-Pro-Lite-4.0.2-unsigned
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.full.result == 'success' && github.run_id || 52767842932 }}
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -111,19 +109,26 @@ jobs:
           kill -0 "$pid" || { tail -60 "$RUNNER_TEMP/avd.log"; exit 1; }
           timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
-          adb shell wm size 720x1600
-          adb shell wm density 360
           adb shell input keyevent 82
           adb install "$RUNNER_TEMP/test.apk"
           adb logcat -c
-          adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
-          sleep 30
-          adb logcat -b crash -d | tail -70
-          adb shell pidof info.nightscout.androidaps
-          adb shell dumpsys activity activities | grep -i 'ResumedActivity' | head -5 || true
-          adb shell am force-stop info.nightscout.androidaps
-          adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
-          sleep 20
-          adb shell pidof info.nightscout.androidaps
-          if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then exit 1; fi
+          for spec in "720x1600 360 1.0 0" "1080x2400 420 1.4 0" "720x1600 360 1.0 1" "1200x1920 240 1.0 1"; do
+            read -r size dpi scale rotation <<< "$spec"
+            adb shell am force-stop info.nightscout.androidaps
+            adb shell wm size "$size"
+            adb shell wm density "$dpi"
+            adb shell settings put system font_scale "$scale"
+            adb shell wm user-rotation lock "$rotation"
+            sleep 3
+            echo "LAYOUT $spec"
+            adb shell am get-config | head -1 || true
+            adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
+            sleep 15
+            adb shell pidof info.nightscout.androidaps
+            adb shell dumpsys activity activities | grep -i 'ResumedActivity' | head -5 || true
+            if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then
+              adb logcat -b crash -d | tail -70
+              exit 1
+            fi
+          done
           adb emu kill || true

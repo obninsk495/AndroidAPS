@@ -1,5 +1,8 @@
 package app.aaps.ui.compose.overview
 
+import app.aaps.ui.compose.main.LocalSakharokGlass
+import app.aaps.ui.compose.main.SakharokLayout
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -155,7 +158,10 @@ fun OverviewScreen(
             // Two columns only where each one gets the width of a phone column. The text scale keeps that
             // true for the larger tablet text (see `typographyScaleFor`). Without the width check a nearly
             // square tablet window got two columns narrower than any phone has.
-            val twoColumns = isLandscape && maxWidth >= SPLIT_LAYOUT_MIN_WIDTH
+            val twoColumns = if (LocalSakharokGlass.current != null) {
+                SakharokLayout.split(maxWidth.value, maxHeight.value,
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale, SPLIT_LAYOUT_MIN_WIDTH.value)
+            } else isLandscape && maxWidth >= SPLIT_LAYOUT_MIN_WIDTH
             val currentOnStackedLayout by rememberUpdatedState(onStackedLayout)
             LaunchedEffect(twoColumns) {
                 currentOnStackedLayout(!twoColumns)

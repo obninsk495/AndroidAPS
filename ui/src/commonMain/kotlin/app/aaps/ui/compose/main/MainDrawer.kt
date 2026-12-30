@@ -66,13 +66,15 @@ fun MainDrawer(
     if (glass) {
         val scope = rememberCoroutineScope()
         ModalDrawerSheet(
-            drawerState = drawerState, modifier = modifier.width(360.dp),
+            drawerState = drawerState, modifier = modifier.width(if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) 420.dp else 360.dp),
             drawerContainerColor = menuBase()
         ) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x2210B7AB), Color.Transparent))).verticalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OwlMark(Modifier.size(44.dp))
-                    Spacer(Modifier.width(12.dp))
+                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f) {
+                        OwlMark(Modifier.size(44.dp))
+                        Spacer(Modifier.width(12.dp))
+                    }
                     Column(Modifier.weight(1f)) {
                         Text("Сахарок Pro Lite", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text("AAPS $versionName", style = MaterialTheme.typography.bodySmall)
@@ -242,31 +244,35 @@ private fun GlassDestination(type: ElementType, tint: Color, navigate: (Navigati
 
 @Composable
 private fun StyleSelector(glass: Boolean, onChangeStyle: () -> Unit) {
-    Row(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-            .padding(3.dp).selectableGroup(),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(3.dp).selectableGroup()
     ) {
-        for (option in listOf(true, false)) {
+        val stacked = SakharokLayout.stackedStyle(maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale)
+        val choice: @Composable (Boolean, Modifier) -> Unit = { option, size ->
             val selected = glass == option
             val colors = MaterialTheme.colorScheme
-            Row(
-                Modifier.weight(1f).heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(if (selected) Color(0x4425DACC) else androidx.compose.ui.graphics.Color.Transparent)
-                    .selectable(selected, role = Role.RadioButton, onClick = {
-                        if (!selected) onChangeStyle()
-                    }),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (option) "Стекло" else "Классика",
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    textAlign = TextAlign.Center,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariant
-                )
+            Text(
+                if (option) "Стекло" else "Классика",
+                modifier = size.heightIn(min = 48.dp).clip(RoundedCornerShape(13.dp))
+                    .background(if (selected) Color(0x4425DACC) else Color.Transparent)
+                    .selectable(selected, role = Role.RadioButton, onClick = { if (!selected) onChangeStyle() })
+                    .padding(vertical = 12.dp),
+                textAlign = TextAlign.Center,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                color = if (selected) colors.onSurface else colors.onSurfaceVariant
+            )
+        }
+        if (stacked) {
+            Column {
+                choice(true, Modifier.fillMaxWidth())
+                choice(false, Modifier.fillMaxWidth())
+            }
+        } else {
+            Row {
+                choice(true, Modifier.weight(1f))
+                choice(false, Modifier.weight(1f))
             }
         }
     }
