@@ -1,0 +1,120 @@
+name: Sakharok review 4.0.2
+on:
+  push:
+    branches: [sakharok-audit-47c3462]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Record scope
+        run: |
+          git log --oneline -12
+          git rev-parse d881e83a^
+          mkdir audit
+          git ls-files > audit/paths.txt
+          git diff --stat d881e83a^ 47c34624e17bf1c9be979055abecc610720ab893
+          git ls-files -z '*.kt' '*.java' '*.swift' '*.js' | xargs -0 wc -l > audit/lines.txt
+          tail -1 audit/lines.txt
+          git grep -nE 'TODO|FIXME|NotImplementedError|GlobalScope\.' -- '*.kt' '*.java' '*.swift' > audit/review.txt || true
+      - name: Android host and unit tests without class filters
+        run: |
+          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true --continue testAndroidHostTest testDebugUnitTest :app:testFullDebugUnitTest
+      - name: Record executed and skipped tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, collections
+          results=collections.Counter()
+          with open('audit/tests.tsv','w') as f:
+              for p in pathlib.Path('.').rglob('TEST-*.xml'):
+                  if '/build/test-results/' not in str(p): continue
+                  for t in ET.parse(p).iter('testcase'):
+                      state=next((x for x in ['error','failure','skipped'] if t.find(x) is not None),'pass')
+                      results[state]+=1
+                      print(str(p).split('/build/')[0],state,t.get('classname'),t.get('name'),sep='\t',file=f)
+          print(results)
+          assert results['pass'] and not results['failure'] and not results['error']
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-report
+          path: audit/
+          retention-days: 7
+  smoke:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sakharok-Pro-Lite-4.0.2-unsigned
+          github-token: ${{ github.token }}
+          run-id: 52773666288
+      - name: Launch an isolated copy on a clean emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          keytool -genkeypair -alias smoke -keystore "$RUNNER_TEMP/test.p12" -storepass smokeOnly -keyalg RSA -validity 1 -dname "CN=Disposable emulator test"
+          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-4.0.2-unsigned.apk
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n lite -p "$ANDROID_AVD_HOME/lite.avd" -k "system-images;android-35;google_apis;x86_64"
+          if [ ! -f "$ANDROID_AVD_HOME/lite.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/lite.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/lite.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/lite.ini"
+          fi
+          emulator -list-avds
+          sudo chown "$USER" /dev/kvm
+          emulator -avd lite -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > "$RUNNER_TEMP/avd.log" 2>&1 &
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { tail -60 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell input keyevent 82
+          adb install "$RUNNER_TEMP/test.apk"
+          adb logcat -c
+          for spec in "720x1600 360 1.0 0" "1080x2400 420 1.4 0" "1600x720 360 1.0 0" "1920x1200 240 1.0 0"; do
+            read -r size dpi scale rotation <<< "$spec"
+            adb shell am force-stop info.nightscout.androidaps
+            adb shell wm size "$size"
+            adb shell wm density "$dpi"
+            adb shell settings put system font_scale "$scale"
+            adb shell wm user-rotation lock "$rotation"
+            sleep 3
+            echo "LAYOUT $spec"
+            adb shell am get-config | head -1 || true
+            adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
+            sleep 15
+            actual=$(adb shell am get-config | sed -n '1p')
+            echo "ACTUAL $actual"
+            case "$size" in
+              1600x720|1920x1200) [[ "$actual" == *-land-* ]] ;;
+              *) [[ "$actual" == *-port-* ]] ;;
+            esac
+            adb shell pidof info.nightscout.androidaps
+            adb shell dumpsys activity activities | grep -i 'ResumedActivity.*info.nightscout.androidaps'
+            if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then
+              adb logcat -b crash -d | tail -70
+              exit 1
+            fi
+          done
+          adb emu kill || true
