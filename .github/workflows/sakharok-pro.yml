@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   full:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[tests only]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[tests only]') && !contains(github.event.head_commit.message, '[smoke only]'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -40,6 +40,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   checks:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[smoke only]')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -73,25 +74,42 @@ jobs:
           PY
   smoke:
     needs: full
+    if: always() && (needs.full.result == 'success' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[smoke only]')))
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Sakharok-Pro-Lite-4.0.2-unsigned
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.full.result == 'success' && github.run_id || 52767842932 }}
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
+          cat SHA256SUMS
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           keytool -genkeypair -alias smoke -keystore "$RUNNER_TEMP/test.p12" -storepass smokeOnly -keyalg RSA -validity 1 -dname "CN=Disposable emulator test"
           "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-4.0.2-unsigned.apk
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
-          echo no | avdmanager create avd -n lite -k "system-images;android-35;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n lite -p "$ANDROID_AVD_HOME/lite.avd" -k "system-images;android-35;google_apis;x86_64"
+          if [ ! -f "$ANDROID_AVD_HOME/lite.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/lite.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/lite.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/lite.ini"
+          fi
+          emulator -list-avds
           sudo chown "$USER" /dev/kvm
           emulator -avd lite -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > "$RUNNER_TEMP/avd.log" 2>&1 &
-          timeout 300 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { tail -60 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
           adb shell wm size 720x1600
           adb shell wm density 360
@@ -108,4 +126,4 @@ jobs:
           sleep 20
           adb shell pidof info.nightscout.androidaps
           if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then exit 1; fi
-          adb emu kill
+          adb emu kill || true
