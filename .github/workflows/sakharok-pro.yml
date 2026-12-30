@@ -1,7 +1,7 @@
-name: Sakharok Pro Lite 4.0.2 full release (unsigned)
+name: Sakharok Pro Lite Medtrum Resume 4.0.2 full release (unsigned)
 on:
   push:
-    branches: [sakharok-pro-lite-4.0.2]
+    branches: [sakharok-lite-resume-apk-402]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,8 +16,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: |
-          git merge-base --is-ancestor "d881e83a436eb7dd36bd395c3e9c44b35f7ba09c" HEAD
+          git merge-base --is-ancestor "1fa8d4ac3a83a01e5019f7e7535ba5db6a9db7e6" HEAD
           git diff --exit-code
+          git diff --exit-code 1fa8d4ac3a83a01e5019f7e7535ba5db6a9db7e6 HEAD -- . ':(exclude).github/workflows/sakharok-pro.yml'
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -27,15 +28,15 @@ jobs:
           bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true :app:assembleFullRelease
           apks=(app/build/outputs/apk/full/release/*-unsigned.apk)
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" Sakharok-Pro-Lite-4.0.2-unsigned.apk
-          unzip -tq Sakharok-Pro-Lite-4.0.2-unsigned.apk
-          sha256sum Sakharok-Pro-Lite-4.0.2-unsigned.apk > SHA256SUMS
+          cp "${apks[0]}" Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
+          unzip -tq Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
+          sha256sum Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Sakharok-Pro-Lite-4.0.2-unsigned
+          name: Sakharok-Pro-Lite-Resume-4.0.2-unsigned
           path: |
-            Sakharok-Pro-Lite-4.0.2-unsigned.apk
+            Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
             SHA256SUMS
           if-no-files-found: error
           retention-days: 7
@@ -83,7 +84,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sakharok-Pro-Lite-4.0.2-unsigned
+          name: Sakharok-Pro-Lite-Resume-4.0.2-unsigned
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -92,7 +93,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           keytool -genkeypair -alias smoke -keystore "$RUNNER_TEMP/test.p12" -storepass smokeOnly -keyalg RSA -validity 1 -dname "CN=Disposable emulator test"
-          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-4.0.2-unsigned.apk
+          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -112,7 +113,7 @@ jobs:
           adb shell input keyevent 82
           adb install "$RUNNER_TEMP/test.apk"
           adb logcat -c
-          for spec in "720x1600 360 1.0 0" "1080x2400 420 1.4 0" "720x1600 360 1.0 1" "1200x1920 240 1.0 1"; do
+          for spec in "720x1600 360 1.0 0" "1080x2400 420 1.4 0" "1600x720 360 1.0 0" "1920x1200 240 1.0 0"; do
             read -r size dpi scale rotation <<< "$spec"
             adb shell am force-stop info.nightscout.androidaps
             adb shell wm size "$size"
@@ -125,7 +126,13 @@ jobs:
             adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
             sleep 15
             adb shell pidof info.nightscout.androidaps
-            adb shell dumpsys activity activities | grep -i 'ResumedActivity' | head -5 || true
+            actual=$(adb shell am get-config | sed -n '1p')
+            echo "ACTUAL $actual"
+            case "$size" in
+              1600x720|1920x1200) [[ "$actual" == *-land-* ]] ;;
+              *) [[ "$actual" == *-port-* ]] ;;
+            esac
+            adb shell dumpsys activity activities | grep -i 'ResumedActivity.*info.nightscout.androidaps'
             if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then
               adb logcat -b crash -d | tail -70
               exit 1
