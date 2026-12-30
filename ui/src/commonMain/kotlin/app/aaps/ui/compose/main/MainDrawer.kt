@@ -74,7 +74,7 @@ fun MainDrawer(
                     OwlMark(Modifier.size(44.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Сахарок Pro", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("Сахарок Pro Lite", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text("AAPS $versionName", style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = { scope.launch { drawerState.close() } }) {

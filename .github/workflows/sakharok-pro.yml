@@ -1,7 +1,7 @@
-name: Sakharok Pro 4.0.2 full release (unsigned)
+name: Sakharok Pro Lite 4.0.2 full release (unsigned)
 on:
   push:
-    branches: [sakharok-pro-android-4.0.2]
+    branches: [sakharok-pro-lite-4.0.2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,26 +15,111 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: |
-          git merge-base --is-ancestor "0ea8a1a175e3b9e6344517c39f6e660160b0e2f2" HEAD
+          git merge-base --is-ancestor "d881e83a436eb7dd36bd395c3e9c44b35f7ba09c" HEAD
           git diff --exit-code
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - name: Assemble Sakharok Pro fullRelease without a signing key
+      - name: Assemble Sakharok Pro Lite fullRelease without a signing key
         run: |
-          bash gradlew --no-daemon --console=plain --max-workers=3 :app:assembleFullRelease
+          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true :app:assembleFullRelease
           apks=(app/build/outputs/apk/full/release/*-unsigned.apk)
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" AAPS-4.0.2-full-unsigned.apk
-          unzip -tq AAPS-4.0.2-full-unsigned.apk
-          sha256sum AAPS-4.0.2-full-unsigned.apk > SHA256SUMS
+          cp "${apks[0]}" Sakharok-Pro-Lite-4.0.2-unsigned.apk
+          unzip -tq Sakharok-Pro-Lite-4.0.2-unsigned.apk
+          sha256sum Sakharok-Pro-Lite-4.0.2-unsigned.apk > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: AAPS-4.0.2-full-unsigned
+          name: Sakharok-Pro-Lite-4.0.2-unsigned
           path: |
-            AAPS-4.0.2-full-unsigned.apk
+            Sakharok-Pro-Lite-4.0.2-unsigned.apk
             SHA256SUMS
           if-no-files-found: error
-          retention-days: 5
+          retention-days: 7
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git merge-base --is-ancestor "d881e83a436eb7dd36bd395c3e9c44b35f7ba09c" HEAD
+          git diff --exit-code
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Import, configuration, pump selection and Medtrum checks
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/lite-tests.gradle" <<'GROOVY'
+          gradle.projectsEvaluated {
+              [':ui', ':implementation', ':pump:medtrum', ':plugins:source'].each { path ->
+                  def p = gradle.rootProject.project(path)
+                  p.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+                      if (path == ':ui') filter.includeTestsMatching('*ImportViewModelTest')
+                      if (path == ':implementation') filter.includeTestsMatching('*PluginStore*Test')
+                      if (path == ':plugins:source') {
+                          filter.includeTestsMatching('*XdripSource*Test')
+                          filter.includeTestsMatching('*Aidex*Test')
+                      }
+                      testLogging { events "failed", "skipped" }
+                      afterSuite { desc, result ->
+                          if (!desc.parent) println("LITE " + path + " " + result)
+                      }
+                  }
+              }
+          }
+          GROOVY
+          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true -I "$RUNNER_TEMP/lite-tests.gradle" --continue :ui:testAndroidHostTest :implementation:testAndroidHostTest :plugins:source:testAndroidHostTest :pump:medtrum:testDebugUnitTest
+      - name: Collect test counts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          for name in ['ui','implementation','plugins/source','pump/medtrum']:
+              reports = [ET.parse(p).getroot() for p in pathlib.Path(name+'/build/test-results').rglob('TEST-*.xml')]
+              print(name, {k:sum(int(r.get(k,0)) for r in reports) for k in ['tests','failures','errors','skipped']})
+          PY
+  smoke:
+    needs: full
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sakharok-Pro-Lite-4.0.2-unsigned
+      - name: Launch an isolated copy on a clean emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          keytool -genkeypair -alias smoke -keystore "$RUNNER_TEMP/test.p12" -storepass smokeOnly -keyalg RSA -validity 1 -dname "CN=Disposable emulator test"
+          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-4.0.2-unsigned.apk
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+          echo no | avdmanager create avd -n lite -k "system-images;android-35;google_apis;x86_64"
+          sudo chown "$USER" /dev/kvm
+          emulator -avd lite -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > "$RUNNER_TEMP/avd.log" 2>&1 &
+          timeout 300 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell wm size 720x1600
+          adb shell wm density 360
+          adb shell input keyevent 82
+          adb install "$RUNNER_TEMP/test.apk"
+          adb logcat -c
+          adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
+          sleep 30
+          adb logcat -b crash -d | tail -70
+          adb shell pidof info.nightscout.androidaps
+          adb shell dumpsys activity activities | grep -i 'ResumedActivity' | head -5 || true
+          adb shell am force-stop info.nightscout.androidaps
+          adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
+          sleep 20
+          adb shell pidof info.nightscout.androidaps
+          if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then exit 1; fi
+          adb emu kill

@@ -15,6 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +101,15 @@ fun PluginCategoryScreen(
         // admin role to change it.
         val editingEnabled = !category.synced || masterEditingEnabled(ClientRole.Admin)
 
+        // Preserve the complete registry, the selected source and all original switch checks.
+        val compact = category.type == PluginType.BGSOURCE && app.aaps.ui.compose.main.LocalSakharokGlass.current != null
+        val expanded = rememberSaveable(category.type.name) { mutableStateOf(false) }
+        val preferred = if (compact) category.plugins.filter {
+            it.isEnabled || it.id in setOf("XdripSourcePlugin", "AidexPlugin", "NSClientSourcePlugin")
+        } else category.plugins
+        val canExpand = preferred.isNotEmpty() && preferred.size < category.plugins.size
+        val visiblePlugins = if (canExpand && !expanded.value) preferred else category.plugins
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -124,7 +136,14 @@ fun PluginCategoryScreen(
                     NoSelectionWarning()
                 }
             }
-            items(items = category.plugins, key = { it.id }) { plugin ->
+            if (canExpand) {
+                item(key = "show-all-sources") {
+                    TextButton(onClick = { expanded.value = !expanded.value }) {
+                        Text(if (expanded.value) "Свернуть список" else "Показать все источники")
+                    }
+                }
+            }
+            items(items = visiblePlugins, key = { it.id }) { plugin ->
                 ConfigPluginCard(
                     plugin = plugin,
                     selectionMode = selectionMode,
