@@ -1,5 +1,22 @@
 package app.aaps.ui.compose.main
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +61,59 @@ fun MainDrawer(
     showExit: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val style = LocalSakharokGlass.current
+    val glass = glassMenus()
+    if (glass) {
+        val scope = rememberCoroutineScope()
+        ModalDrawerSheet(
+            drawerState = drawerState, modifier = modifier.width(360.dp),
+            drawerContainerColor = menuBase()
+        ) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x2210B7AB), Color.Transparent))).verticalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OwlMark(Modifier.size(44.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Сахарок Pro", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("AAPS $versionName", style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = { scope.launch { drawerState.close() } }) {
+                        Icon(Icons.Default.Close, "Закрыть меню")
+                    }
+                }
+                SectionTitle("Дневник")
+                MenuGroup(Modifier.padding(horizontal = 16.dp)) {
+                    GlassDestination(ElementType.TREATMENTS, Color(0xFF2878DF), onNavigate, isTreatmentsEnabled)
+                    MenuRule()
+                    GlassDestination(ElementType.HISTORY_BROWSER, Color(0xFF008C95), onNavigate)
+                    MenuRule()
+                    GlassDestination(ElementType.STATISTICS, Color(0xFF8351CA), onNavigate)
+                }
+                SectionTitle("Приложение")
+                Spacer(Modifier.height(6.dp))
+                MenuGroup(Modifier.padding(horizontal = 16.dp)) {
+                    GlassDestination(ElementType.PROFILE_HELPER, Color(0xFFDE780C), onNavigate)
+                    MenuRule()
+                    GlassDestination(ElementType.MAINTENANCE, Color(0xFF2277CE), onNavigate)
+                    MenuRule()
+                    GlassDestination(ElementType.SETUP_WIZARD, Color(0xFF5C68BB), onNavigate)
+                    MenuRule()
+                    GlassDestination(ElementType.CONFIGURATION, Color(0xFF54687F), onNavigate)
+                    MenuRule()
+                    GlassDestination(ElementType.ABOUT, Color(0xFF535CCB), onNavigate)
+                }
+                SectionTitle("Оформление")
+                StyleSelector(true) { style?.value = false }
+                if (showExit) {
+                    Spacer(Modifier.height(18.dp))
+                    MenuLine(stringResourceOrNull(ElementType.EXIT.label()).orEmpty(),
+                        ElementType.EXIT.icon(), Color(0xFFE95260), Modifier.padding(horizontal = 16.dp),
+                        opensPage = false) { onNavigate(NavigationRequest.Element(ElementType.EXIT)) }
+                }
+            }
+        }
+        return
+    }
     ModalDrawerSheet(
         drawerState = drawerState,
         modifier = modifier.width(320.dp)
@@ -72,6 +142,7 @@ fun MainDrawer(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (style != null) StyleSelector(false) { style.value = true }
             DrawerMenuItem(ElementType.TREATMENTS, enabled = isTreatmentsEnabled) { onNavigate(NavigationRequest.Element(ElementType.TREATMENTS)) }
             DrawerMenuItem(ElementType.HISTORY_BROWSER) { onNavigate(NavigationRequest.Element(ElementType.HISTORY_BROWSER)) }
             DrawerMenuItem(ElementType.STATISTICS) { onNavigate(NavigationRequest.Element(ElementType.STATISTICS)) }
@@ -150,6 +221,51 @@ private fun DrawerMenuItem(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = tint
+                )
+            }
+        }
+    }
+}
+@Composable
+private fun SectionTitle(label: String) {
+    Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun GlassDestination(type: ElementType, tint: Color, navigate: (NavigationRequest) -> Unit, enabled: Boolean = true) {
+    MenuLine(stringResourceOrNull(type.label()).orEmpty(), type.icon(), tint, enabled = enabled) {
+        navigate(NavigationRequest.Element(type))
+    }
+}
+
+@Composable
+private fun StyleSelector(glass: Boolean, onChangeStyle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .padding(3.dp).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (option in listOf(true, false)) {
+            val selected = glass == option
+            val colors = MaterialTheme.colorScheme
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (selected) Color(0x4425DACC) else androidx.compose.ui.graphics.Color.Transparent)
+                    .selectable(selected, role = Role.RadioButton, onClick = {
+                        if (!selected) onChangeStyle()
+                    }),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (option) "Стекло" else "Классика",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    textAlign = TextAlign.Center,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant
                 )
             }
         }

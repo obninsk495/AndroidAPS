@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -66,18 +68,19 @@ fun MainNavigationBar(
     loopActionAvailable: Boolean = false,
     onLoopActionClick: () -> Unit = {}
 ) {
+    val glass = glassMenus()
     val navColors = NavigationBarItemDefaults.colors(
         selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
         selectedTextColor = MaterialTheme.colorScheme.onSurface,
         indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedIconColor = if (glass) androidx.compose.ui.graphics.lerp(Color(0xFF09A9A3), MaterialTheme.colorScheme.onSurface, 0.32f) else MaterialTheme.colorScheme.onSurfaceVariant,
         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     // A client whose role cannot use what a button opens does not get the button: the master would refuse it.
     val role = LocalClientRole.current
     NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = menuBase(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         windowInsets = WindowInsets(0),
         modifier = modifier
@@ -130,7 +133,13 @@ fun MainNavigationBar(
                     contentDescription = stringResource(CoreUiStrings.manage)
                 )
             },
-            label = { NavLabel(stringResource(CoreUiStrings.manage)) },
+            label = {
+                val label = stringResource(CoreUiStrings.manage)
+                if (glass && label == "Управление") {
+                    Text("Управл.", modifier = Modifier.clearAndSetSemantics { contentDescription = label },
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else NavLabel(label)
+            },
             colors = navColors
         )
 
@@ -278,7 +287,7 @@ fun MainNavigationBar(
                 },
                 label = { NavLabel(stringResource(UiStrings.permission_nav_label)) },
                 colors = navColors.copy(
-                    unselectedIconColor = MaterialTheme.colorScheme.error,
+                    unselectedIconColor = if (glass) androidx.compose.ui.graphics.lerp(Color(0xFF09A9A3), MaterialTheme.colorScheme.onSurface, 0.32f) else MaterialTheme.colorScheme.error,
                     unselectedTextColor = MaterialTheme.colorScheme.error,
                 )
             )

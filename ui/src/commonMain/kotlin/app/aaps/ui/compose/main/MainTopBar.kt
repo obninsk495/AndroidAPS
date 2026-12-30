@@ -77,7 +77,7 @@ fun MainTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Color.Transparent
+            containerColor = if (glassMenus()) menuBase() else Color.Transparent
         ),
         windowInsets = WindowInsets(0),
         modifier = modifier

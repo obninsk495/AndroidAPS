@@ -168,6 +168,7 @@ fun AllPreferencesScreen(
     ) {
         ProvidePreferenceTheme {
             Scaffold(
+                containerColor = if (app.aaps.ui.compose.main.glassMenus()) app.aaps.ui.compose.main.menuBase() else MaterialTheme.colorScheme.background,
                 topBar = {
                     AapsTopAppBar(
                         title = {

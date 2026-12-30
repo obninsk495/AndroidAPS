@@ -104,6 +104,7 @@ import app.aaps.settingsstore.SettingsUnreadableActivity
 import app.aaps.ui.compose.configuration.ConfigurationViewModel
 import app.aaps.ui.compose.insulinManagement.InsulinManagementViewModel
 import app.aaps.ui.compose.loopSheet.LoopActionViewModel
+import app.aaps.ui.compose.main.LocalSakharokGlass
 import app.aaps.ui.compose.main.AppLockGate
 import app.aaps.ui.compose.main.AppLockState
 import app.aaps.ui.compose.main.MainViewModel
@@ -300,7 +301,16 @@ class ComposeMainActivity : MetroAppCompatActivity() {
         observePreferences()
 
         setContent {
-            MainContent()
+            if (config.APS) {
+                val appearance = remember { getSharedPreferences("sakharok_appearance", 0) }
+                val glass = remember { mutableStateOf(appearance.getBoolean("glass", true)) }
+                androidx.compose.runtime.LaunchedEffect(glass.value) {
+                    appearance.edit().putBoolean("glass", glass.value).apply()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalSakharokGlass provides glass
+                ) { MainContent() }
+            } else MainContent()
         }
     }
 

@@ -293,7 +293,12 @@ fun MainScreen(
             // WindowInsets.statusBars / navigationBars, which would be consumed
             // (returning zero height) if those Scaffold slots were populated.
             Scaffold { scaffoldPadding ->
+                val glass = glassMenus()
+                var toolbarPx by remember { mutableIntStateOf(0) }
                 val hasToolbar = quickLaunchItems.isNotEmpty()
+
+                val reserveToolbar = glass && hasToolbar && showChrome && !previewMode
+                val toolbarSpace = if (reserveToolbar) with(density) { toolbarPx.toDp() } + 8.dp else 0.dp
 
                 // Content padding: in preview mode use only system bars;
                 // in normal mode add measured bar heights
@@ -307,7 +312,7 @@ fun MainScreen(
                     val bottomBarHeight = with(density) { bottomBarHeightPx.toDp() }
                     PaddingValues(
                         top = scaffoldPadding.calculateTopPadding() + topBarSpace,
-                        bottom = scaffoldPadding.calculateBottomPadding() + bottomBarHeight
+                        bottom = scaffoldPadding.calculateBottomPadding() + bottomBarHeight + toolbarSpace
                     )
                 }
 
@@ -385,7 +390,7 @@ fun MainScreen(
                             )
                         },
                         paddingValues = contentPadding,
-                        fabBottomOffset = if (hasToolbar && showChrome) 56.dp else 0.dp,
+                        fabBottomOffset = if (hasToolbar && showChrome && !reserveToolbar) 56.dp else 0.dp,
                         // In preview mode the bottom bar lies over the content instead of above it, so the end of each
                         // column needs its height too. The height is kept once measured, so the columns do not move each
                         // time the bars show and hide.
@@ -581,6 +586,7 @@ fun MainScreen(
                             )
                     ) {
                         QuickLaunchToolbar(
+                            modifier = Modifier.onSizeChanged { toolbarPx = it.height },
                             items = quickLaunchItems,
                             onActionClick = onQuickLaunchActionClick,
                         )
