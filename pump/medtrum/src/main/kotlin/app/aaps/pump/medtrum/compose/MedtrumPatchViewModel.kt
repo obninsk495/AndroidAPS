@@ -190,9 +190,14 @@ class MedtrumPatchViewModel(
             updateSetupStep(SetupStep.ERROR)
             return
         }
-        when (medtrumPump.pumpState) {
-            MedtrumPumpState.PRIMING -> if (_setupStep.value == SetupStep.PRIMING) moveStep(PatchStep.PRIMING)
-            MedtrumPumpState.PRIMED, MedtrumPumpState.EJECTED -> if (confirmedPrime()) moveStep(PatchStep.PRIME_COMPLETE)
+        val actual = setupStepFor(medtrumPump.pumpState, medtrumPump.patchPrimed, PatchStep.RETRY_ACTIVATION_CONNECT)
+        // The link and the pump state are collected independently. Wait for both to agree.
+        if (actual != _setupStep.value) return
+        when (actual) {
+            SetupStep.FILLED -> moveStep(PatchStep.SELECT_INSULIN)
+            SetupStep.PRIMING -> moveStep(PatchStep.PRIMING)
+            SetupStep.PRIMED -> moveStep(PatchStep.PRIME_COMPLETE)
+            SetupStep.ACTIVATED -> completeRetriedActivation()
             else -> Unit
         }
     }
@@ -521,8 +526,14 @@ class MedtrumPatchViewModel(
         rxBus.send(EventProfileChangeRequested())
     }
 
+    @Synchronized
     fun retryActivationConnect() {
+        if (_patchStep.value != PatchStep.RETRY_ACTIVATION) return
+        moveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        if (_patchStep.value != PatchStep.RETRY_ACTIVATION_CONNECT) return
+        val session = wizardSession
         scope.launch {
+            if (_patchStep.value != PatchStep.RETRY_ACTIVATION_CONNECT || session !== wizardSession) return@launch
             if (medtrumService?.isConnected == false) {
                 medtrumPump.pumpState = MedtrumPumpState.NONE
                 medtrumService?.connect("RetryActivationConnect")
@@ -746,6 +757,7 @@ class MedtrumPatchViewModel(
 
         if (newStep == PatchStep.PRIME || newStep == PatchStep.RETRY_ACTIVATION_CONNECT) {
             wizardSession = WizardSession(medtrumPump.pumpSN, medtrumPump.patchSessionToken)
+            if (newStep == PatchStep.RETRY_ACTIVATION_CONNECT) _setupStep.value = SetupStep.INITIAL
         } else if (newStep == PatchStep.CANCEL || newStep == PatchStep.COMPLETE || newStep == PatchStep.PREPARE_PATCH) {
             wizardSession = null
         }

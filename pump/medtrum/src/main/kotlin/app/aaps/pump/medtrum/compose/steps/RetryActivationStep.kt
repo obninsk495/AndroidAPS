@@ -40,8 +40,6 @@ fun RetryActivationStep(
     LaunchedEffect(Unit) {
         if (patchStep == PatchStep.RETRY_ACTIVATION) {
             viewModel.preparePatch()
-        } else if (patchStep == PatchStep.RETRY_ACTIVATION_CONNECT) {
-            viewModel.retryActivationConnect()
         }
     }
 
@@ -50,10 +48,10 @@ fun RetryActivationStep(
         if (patchStep == PatchStep.RETRY_ACTIVATION_CONNECT) {
             when (setupStep) {
                 MedtrumPatchViewModel.SetupStep.INITIAL -> Unit
-                MedtrumPatchViewModel.SetupStep.FILLED -> viewModel.forceMoveStep(PatchStep.SELECT_INSULIN)
+                MedtrumPatchViewModel.SetupStep.FILLED,
+                MedtrumPatchViewModel.SetupStep.ACTIVATED,
                 MedtrumPatchViewModel.SetupStep.PRIMING,
                 MedtrumPatchViewModel.SetupStep.PRIMED -> viewModel.resumePrimeFromStatus()
-                MedtrumPatchViewModel.SetupStep.ACTIVATED -> viewModel.completeRetriedActivation()
 
                 else -> unexpectedStateMessage = setupStep.toString()
             }
@@ -85,7 +83,7 @@ fun RetryActivationStep(
 
     RetryActivationContent(
         isConnecting = isConnecting,
-        onRetry = { viewModel.moveStep(PatchStep.RETRY_ACTIVATION_CONNECT) },
+        onRetry = viewModel::retryActivationConnect,
         onDiscard = { showDiscardDialog = true },
         onCancel = onCancel
     )

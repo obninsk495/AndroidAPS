@@ -484,4 +484,33 @@ internal class MedtrumPatchViewModelTest {
         assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
         verify(service, never()).startPrime()
     }
+
+    @Test fun noReadySessionBeforeSubscriptionOrAfterDisconnect() {
+        val link = app.aaps.pump.medtrum.services.WizardLink()
+        link.begin(11L, 22L)
+        assertThat(link.matches(11L, 22L)).isFalse()
+        link.subscribed()
+        assertThat(link.matches(11L, 22L)).isTrue()
+        assertThat(link.matches(11L, 23L)).isFalse()
+        assertThat(link.matches(12L, 22L)).isFalse()
+        link.clear()
+        link.subscribed()
+        assertThat(link.matches(11L, 22L)).isFalse()
+        assertThat(link.matches(0L, 0L)).isFalse()
+        link.begin(11L, 22L)
+        assertThat(link.matches(11L, 22L)).isFalse()
+    }
+
+    @Test fun lostLinkAfterCompletionCannotProceedToAttachment() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.PRIMED)
+        sut.forceMoveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMED)
+        sut.resumePrimeFromStatus()
+        whenever(service.wizardSessionReady(11L, 22L)).thenReturn(false)
+        sut.moveAfterPriming()
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIME_COMPLETE)
+        assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
+        verify(service, never()).startPrime()
+    }
 }

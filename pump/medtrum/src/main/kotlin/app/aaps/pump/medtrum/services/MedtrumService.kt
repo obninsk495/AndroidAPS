@@ -125,16 +125,11 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
 
     // Never persist or log this proof. A successful subscription follows authorization
     // and a fresh SynchronizePacket even if StateFlow suppresses an identical pump state.
-    private class WizardLink(val serial: Long, val session: Long)
-    @Volatile private var pendingWizardLink: WizardLink? = null
-    @Volatile private var verifiedWizardLink: WizardLink? = null
+    private val wizardLink = WizardLink()
 
-    internal fun wizardSessionReady(serial: Long, session: Long): Boolean {
-        val link = verifiedWizardLink ?: return false
-        return isConnected && serial != 0L && session != 0L &&
-            link.serial == serial && link.session == session &&
+    internal fun wizardSessionReady(serial: Long, session: Long): Boolean =
+        isConnected && wizardLink.matches(serial, session) &&
             medtrumPump.pumpSN == serial && medtrumPump.patchSessionToken == session
-    }
 
     val isConnected: Boolean
         get() = medtrumPump.connectionState == ConnectionState.CONNECTED
@@ -243,6 +238,7 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
     }
 
     override fun onDestroy() {
+        wizardLink.clear()
         super.onDestroy()
         // The transport is one instance for the whole app and lives longer than this service. Without
         // this it kept the destroyed service as its callback (a leak) and could still call into it.
@@ -883,8 +879,7 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
     }
 
     override fun onDisconnected() {
-        verifiedWizardLink = null
-        pendingWizardLink = null
+        wizardLink.clear()
         aapsLogger.debug(LTag.PUMPCOMM, "<<<<< onDisconnected")
         currentState.onDisconnected()
     }
@@ -923,6 +918,7 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
      * States are used to keep track of the communication and to guide the flow
      */
     private fun toState(nextState: State) {
+        if (nextState is IdleState) wizardLink.clear()
         currentState = nextState
         currentState.onEnter()
     }
@@ -1018,8 +1014,7 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
 
         override fun onEnter() {
             aapsLogger.debug(LTag.PUMPCOMM, "Medtrum Service reached AuthState")
-            verifiedWizardLink = null
-            pendingWizardLink = WizardLink(medtrumPump.pumpSN, medtrumPump.patchSessionToken)
+            wizardLink.begin(medtrumPump.pumpSN, medtrumPump.patchSessionToken)
             mPacket = AuthorizePacket(injector)
             mPacket?.getRequest()?.let { bleTransport.sendMessage(it) }
             scope.launch {
@@ -1213,8 +1208,7 @@ class MedtrumService : MetroService(), MedtrumBleCallback {
                 // Success!
                 responseHandled = true
                 responseSuccess = true
-                verifiedWizardLink = pendingWizardLink
-                pendingWizardLink = null
+                wizardLink.subscribed()
                 toState(ReadyState())
             } else if (mPacket?.failed == true) {
                 // Failure
