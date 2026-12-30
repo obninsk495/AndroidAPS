@@ -4,6 +4,7 @@ import app.aaps.core.interfaces.pump.DetailedBolusInfo
 import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.pump.medtrum.comm.enums.MedtrumPumpState
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -14,6 +15,12 @@ import org.mockito.kotlin.whenever
 class MedtrumHandoffAuditTest {
     private suspend fun probe(previouslyStopped: Boolean) {
         val pump = mock<MedtrumPump>()
+        whenever(pump.lastConnectionFlow).thenReturn(MutableStateFlow(0L))
+        whenever(pump.lastBolusTimeFlow).thenReturn(MutableStateFlow<Long?>(null))
+        whenever(pump.lastBolusAmountFlow).thenReturn(MutableStateFlow<Double?>(null))
+        whenever(pump.reservoirFlow).thenReturn(MutableStateFlow(0.0))
+        whenever(pump.batteryFlow).thenReturn(MutableStateFlow<Int?>(null))
+        whenever(pump.bolusErrorReason).thenReturn("offline")
         whenever(pump.pumpSNFromSP).thenReturn(1L)
         whenever(pump.pumpState).thenReturn(MedtrumPumpState.ACTIVE)
         whenever(pump.bolusStopped).thenReturn(previouslyStopped)
