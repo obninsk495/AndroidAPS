@@ -1,0 +1,31 @@
+name: Sakharok review 4.0.2
+on:
+  push:
+    branches: [sakharok-lite-baseline-402]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Reproduce on isolated test fixtures
+        run: |
+          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true --continue :pump:medtrum:testDebugUnitTest --tests '*MedtrumHandoffAuditTest' :app:testFullDebugUnitTest --tests '*PluginLifetimeWorkScanTest' --tests '*RawPreferenceStoreScanTest' --tests '*PreferenceKeySnapshotTest'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline
+          path: |
+            app/src/testFull/resources/prefs-schema.txt
+            app/build/test-results/**/TEST-*.xml
+            pump/medtrum/build/test-results/**/TEST-*.xml
+          retention-days: 7
