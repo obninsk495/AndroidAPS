@@ -1,7 +1,7 @@
 name: AAPS LinX integrated BLE scan
 on:
   push:
-    branches: [sakharok-linx-integrated-scan-402]
+    branches: [sakharok-linx-integrated-scan-402-test]
   workflow_dispatch:
 permissions:
   contents: read

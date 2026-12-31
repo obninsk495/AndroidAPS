@@ -43,6 +43,9 @@
         android:roundIcon="${appIconRound}"
         android:supportsRtl="true"
         android:theme="@style/AppTheme.Launcher">
+        <!-- Isolated trial uses no production Google project. -->
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" tools:replace="android:value" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" tools:replace="android:value" />
         <profileable android:shell="true" />
 
         <!-- Samsung One UI 7+ shows the persistent notification in its own "Live Notifications"
