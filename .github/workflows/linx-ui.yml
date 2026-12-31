@@ -1,7 +1,7 @@
 name: LinX isolated Android check
 on:
   push:
-    branches: [sakharok-linx-ui-test-402]
+    branches: [sakharok-linx-ui-verify-402]
 jobs:
   smoke:
     permissions:
@@ -64,11 +64,17 @@ jobs:
           assert "Остановить" in labels or any("Включи Bluetooth" in s for s in labels)
           PY
           adb shell input keyevent 3
-          sleep 2
+          sleep 8
+          adb shell dumpsys activity activities | grep -i 'ResumedActivity' | head -3 || true
           adb shell am start -W -n app.sakharok.linxcheck/app.aaps.linx.LinxActivity
           sleep 3
           adb shell uiautomator dump /sdcard/end.xml
           adb pull /sdcard/end.xml .
-          grep -q 'Найти датчик' end.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          labels=[x.get("text") for x in ET.parse("end.xml").iter("node")]
+          print(labels)
+          assert "Найти датчик" in labels and "Остановить" not in labels
+          PY
           adb shell pidof app.sakharok.linxcheck
           adb emu kill || true
