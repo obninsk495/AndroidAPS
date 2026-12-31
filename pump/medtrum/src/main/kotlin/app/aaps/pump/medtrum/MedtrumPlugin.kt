@@ -113,7 +113,7 @@ class MedtrumPlugin(
 ), Pump, Medtrum {
 
     private var scope: CoroutineScope? = null
-    private var medtrumService: MedtrumService? = null
+    @Volatile private var medtrumService: MedtrumService? = null
 
     override suspend fun onStart() {
         super.onStart()
@@ -297,23 +297,39 @@ class MedtrumPlugin(
         if (!isInitialized()) return pumpEnactResultProvider().success(false).enacted(false)
         // Already constrained in IU (queue) and in cU (PumpWithConcentration boundary); no re-apply here.
         aapsLogger.debug(LTag.PUMP, "deliverTreatment: Delivering bolus: " + detailedBolusInfo.insulin + "U")
-        val connectionOK = medtrumService?.setBolus(detailedBolusInfo) == true
+        // No service means no dispatch. Never sample the previous operation's fields here.
+        val service = medtrumService ?: return pumpEnactResultProvider().apply {
+            success = false
+            enacted = false
+            bolusDelivered = 0.0
+            comment(R.string.bolus_error_reason_not_connected)
+        }
+        val connectionOK = service.setBolus(detailedBolusInfo)
         val result = pumpEnactResultProvider()
         // Verdict from the PUMP-TRACKED per-bolus amount, NOT the shared BolusProgressData UI state: a concurrent
         // SMB completing can null the shared singleton mid-bolus, which previously made this read 0.0 → false alarm.
+        val done = medtrumPump.bolusDone
+        val stopped = medtrumPump.bolusStopped
+        val confirmed = medtrumPump.bolusStopConfirmed
         val delivered = PumpInsulin(medtrumPump.bolusAmountDelivered)
-        result.success = (connectionOK && abs(detailedBolusInfo.insulin - delivered.cU) < pumpDescription.bolusStep) || medtrumPump.bolusStopped
+        // A stop request alone is not confirmation from the pump. Keep the reported amount
+        // for reconciliation even on failure. Never retry a dose from this verdict.
+        result.success = medtrumBolusSucceeded(connectionOK, done, stopped, confirmed,
+            abs(detailedBolusInfo.insulin - delivered.cU) < pumpDescription.bolusStep)
         result.bolusDelivered = delivered.cU
         if (result.success && result.bolusDelivered > 0.0) {
             medtrumPump.lastBolusAmount = result.bolusDelivered
             medtrumPump.lastBolusTime = detailedBolusInfo.timestamp
         }
         if (!result.success) {
-            result.comment(medtrumPump.bolusErrorReason ?: rh.gs(R.string.bolus_error_reason_pump_error))
+            if (stopped && !confirmed)
+                result.comment(R.string.bolus_error_reason_communication_lost)
+            else
+                result.comment(medtrumPump.bolusErrorReason ?: rh.gs(R.string.bolus_error_reason_pump_error))
         } else {
             result.comment(app.aaps.core.ui.R.string.ok)
         }
-        aapsLogger.debug(LTag.PUMP, "deliverTreatment: OK. Success: ${result.success} Asked: ${detailedBolusInfo.insulin} Delivered: ${result.bolusDelivered}")
+        aapsLogger.debug(LTag.PUMP, "deliverTreatment: Success: ${result.success} Asked: ${detailedBolusInfo.insulin} Delivered: ${result.bolusDelivered}")
         return result
     }
 
@@ -491,3 +507,7 @@ class MedtrumPlugin(
     }
 
 }
+
+/** A local stop request or a progress amount cannot stand in for a pump response. */
+internal fun medtrumBolusSucceeded(accepted: Boolean, done: Boolean, stopped: Boolean, stopConfirmed: Boolean, amountMatches: Boolean): Boolean =
+    accepted && (if (stopped) stopConfirmed else done && amountMatches)

@@ -320,16 +320,16 @@ class MedtrumPump(
             preferences.put(MedtrumDoubleNonKey.BolusAmountToBeDelivered, value)
         }
 
-    var bolusProgressLastTimeStamp: Long = 0 // timestamp of last bolus progress message
-    var bolusStopped = false // bolus stopped by user
+    @Volatile var bolusProgressLastTimeStamp: Long = 0 // timestamp of last bolus progress message
+    @Volatile var bolusStopped = false // bolus stopped by user
 
     /**
      * True when the patch answered the cancel of the current bolus. False when the phone had no link and sent no
      * cancel, or when no try got an answer. Set before [bolusStopped], because the bolus thread reads both.
      */
     @Volatile var bolusStopConfirmed = false
-    var bolusDone = true // Bolus completed or stopped on pump, initialize as true as to don't show bolus on init
-    var bolusErrorReason: String? = null
+    @Volatile var bolusDone = true // Bolus completed or stopped on pump, initialize as true as to don't show bolus on init
+    @Volatile var bolusErrorReason: String? = null
 
     private val _bolusAmountDelivered = MutableStateFlow(0.0)
     val bolusAmountDeliveredFlow: StateFlow<Double> = _bolusAmountDelivered

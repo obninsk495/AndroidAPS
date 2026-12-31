@@ -1,0 +1,23 @@
+name: Medtrum offline regression
+on:
+  push:
+    branches: [sakharok-medtrum-handoff-402]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true :pump:medtrum:testDebugUnitTest
+      - if: always()
+        run: |
+          grep -h -E '<testsuite |<failure ' pump/medtrum/build/test-results/testDebugUnitTest/*{HandoffAuditTest,BleTransportContractTest}.xml | cut -c1-400

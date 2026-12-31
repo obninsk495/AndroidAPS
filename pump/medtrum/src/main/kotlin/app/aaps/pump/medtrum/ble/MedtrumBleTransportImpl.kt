@@ -80,9 +80,9 @@ class MedtrumBleTransportImpl(
         get() = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?)?.adapter
 
     // GATT state
-    private var bluetoothGatt: BluetoothGatt? = null
-    private var uartRead: BluetoothGattCharacteristic? = null
-    private var uartWrite: BluetoothGattCharacteristic? = null
+    @Volatile private var bluetoothGatt: BluetoothGatt? = null
+    @Volatile private var uartRead: BluetoothGattCharacteristic? = null
+    @Volatile private var uartWrite: BluetoothGattCharacteristic? = null
 
     // Connection tracking
     private var isConnected = false
@@ -228,11 +228,13 @@ class MedtrumBleTransportImpl(
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (gatt !== bluetoothGatt) return
             aapsLogger.debug(LTag.PUMPBTCOMM, "onServicesDiscovered status: $status")
-            if (status == BluetoothGatt.GATT_SUCCESS) findCharacteristic()
+            if (status == BluetoothGatt.GATT_SUCCESS) findCharacteristic(gatt)
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (gatt !== bluetoothGatt) return
             aapsLogger.debug(LTag.PUMPBTCOMM, "onCharacteristicChanged UUID: ${characteristic.uuid}")
             val value = characteristic.value
             when (characteristic.uuid) {
@@ -242,6 +244,7 @@ class MedtrumBleTransportImpl(
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (gatt !== bluetoothGatt) return
             aapsLogger.debug(LTag.PUMPBTCOMM, "onCharacteristicWrite status: $status")
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 writePackets?.let { packets ->
@@ -256,11 +259,13 @@ class MedtrumBleTransportImpl(
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt?, descriptor: BluetoothGattDescriptor?, status: Int) {
+            if (gatt == null || gatt !== bluetoothGatt) return
             aapsLogger.debug(LTag.PUMPBTCOMM, "onDescriptorWrite status: $status")
             if (status == BluetoothGatt.GATT_SUCCESS) readDescriptor(descriptor)
         }
 
         override fun onDescriptorRead(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (gatt !== bluetoothGatt) return
             aapsLogger.debug(LTag.PUMPBTCOMM, "onDescriptorRead status: $status")
             if (status == BluetoothGatt.GATT_SUCCESS) checkDescriptor(descriptor)
         }
@@ -379,11 +384,12 @@ class MedtrumBleTransportImpl(
         }
     }
 
-    private fun findCharacteristic() {
+    private fun findCharacteristic(owner: BluetoothGatt) {
         val service = getGattService() ?: return
         service.characteristics.forEachIndexed { i, char ->
             if (char.properties and NEEDS_ENABLE > 0) {
                 handler.postDelayed({
+                                        if (owner !== bluetoothGatt) return@postDelayed
                                         val uuid = char.uuid.toString()
                                         setCharacteristicNotification(char, true)
                                         if (READ_UUID == uuid) uartRead = char
@@ -403,14 +409,16 @@ class MedtrumBleTransportImpl(
     @Suppress("DEPRECATION")
     @Synchronized
     private fun writeCharacteristicInternal(characteristic: BluetoothGattCharacteristic, data: ByteArray) {
+        val owner = bluetoothGatt ?: return
         handler.postDelayed({
+                                if (owner !== bluetoothGatt) return@postDelayed
                                 if (bluetoothAdapter == null || bluetoothGatt == null) {
                                     handleNotInitialized()
                                 } else {
                                     characteristic.value = data
                                     characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                                     aapsLogger.debug(LTag.PUMPBTCOMM, "writeCharacteristic: ${data.contentToString()}")
-                                    if (bluetoothGatt?.writeCharacteristic(characteristic) != true) {
+                                    if (!owner.writeCharacteristic(characteristic)) {
                                         medtrumCallback?.onSendMessageError("Failed to write characteristic", true)
                                     }
                                 }
@@ -563,11 +571,12 @@ class MedtrumBleTransportImpl(
         }
 
         override fun close() {
-            bluetoothGatt?.close()
-            SystemClock.sleep(100)
+            val old = bluetoothGatt
             bluetoothGatt = null
             uartRead = null
             uartWrite = null
+            old?.close()
+            SystemClock.sleep(100)
         }
 
         override fun discoverServices() {
