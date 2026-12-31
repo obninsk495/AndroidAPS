@@ -1,0 +1,63 @@
+name: Sakharok LinX isolated smoke and temporary signature
+on:
+  push:
+    branches: [sakharok-linx-apk-check-402]
+jobs:
+  smoke:
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sakharok-LinX-unsigned
+          github-token: ${{ github.token }}
+          run-id: 52973514216
+      - name: Launch an isolated copy on a clean emulator
+        run: |
+          set -euo pipefail
+          echo 'e47cc533d95f23e8128ccb90e3c46656ed18626ecee627ddb629bad16c610371  Sakharok-LinX-unsigned.apk' | sha256sum -c
+          cat SHA256SUMS
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          keytool -genkeypair -alias smoke -keystore "$RUNNER_TEMP/test.p12" -storepass smokeOnly -keyalg RSA -validity 365 -dname "CN=Disposable emulator test"
+          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out Sakharok-LinX-4.0.2-TEST.apk Sakharok-LinX-unsigned.apk
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n lite -p "$ANDROID_AVD_HOME/lite.avd" -k "system-images;android-35;google_apis;x86_64"
+          if [ ! -f "$ANDROID_AVD_HOME/lite.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/lite.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/lite.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/lite.ini"
+          fi
+          emulator -list-avds
+          sudo chown "$USER" /dev/kvm
+          emulator -avd lite -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > "$RUNNER_TEMP/avd.log" 2>&1 &
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { tail -60 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell input keyevent 82
+          adb install Sakharok-LinX-4.0.2-TEST.apk
+          adb logcat -c
+          "$bt" verify --verbose --print-certs Sakharok-LinX-4.0.2-TEST.apk
+          adb shell wm size 720x1600
+          adb shell wm density 360
+          adb shell am start -W -n info.nightscout.androidaps/app.aaps.ComposeMainActivity
+          sleep 20
+          adb shell pidof info.nightscout.androidaps
+          adb shell dumpsys package info.nightscout.androidaps | grep -E 'versionName|versionCode'
+          adb shell dumpsys activity activities | grep -i 'ResumedActivity.*info.nightscout.androidaps'
+          if adb logcat -b crash -d | grep -q 'Process: info.nightscout.androidaps,'; then exit 1; fi
+          adb emu kill || true
+          sha256sum Sakharok-LinX-4.0.2-TEST.apk | tee signed.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sakharok-LinX-4.0.2-TEST
+          path: |
+            Sakharok-LinX-4.0.2-TEST.apk
+            signed.sha256
+          retention-days: 7
