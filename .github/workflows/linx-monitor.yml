@@ -1,0 +1,136 @@
+name: LinX independent monitor
+on:
+  push:
+    branches: [sakharok-linx-monitor-402]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receiver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate packets and build isolated diagnostic
+        run: |
+          set -euo pipefail
+          src=app/src/main/java/app/aaps/linx
+          mkdir tests classes dex
+          javac -encoding UTF-8 -d tests "$src/LinxFrame.java" tools/linx/FrameTest.java tools/linx-monitor/app/History.java tools/linx-monitor/HistoryTest.java
+          java -ea -cp tests app.aaps.linx.FrameTest
+          java -ea -cp tests app.aaps.linx.HistoryTest
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          export PATH="$(dirname "$bt"):$PATH"
+          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          test -f "$platform"
+          javac --release 11 -encoding UTF-8 -cp "$platform" -d classes "$src/LinxFrame.java" tools/linx-monitor/app/*.java
+          d8 --min-api 31 --lib "$platform" --output dex classes/app/aaps/linx/*.class
+          aapt2 link -I "$platform" --manifest tools/linx-monitor/AndroidManifest.xml -o raw.apk
+          zip -qj raw.apk dex/classes.dex
+          zipalign -f 4 raw.apk aligned.apk
+          keytool -genkeypair -alias diagnostic -keystore "$RUNNER_TEMP/check.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=Sakharok LinX test"
+          apksigner sign --ks "$RUNNER_TEMP/check.p12" --ks-pass pass:testOnly --out LinX-Monitor.apk aligned.apk
+          apksigner verify --verbose --print-certs LinX-Monitor.apk
+          aapt dump permissions LinX-Monitor.apk
+          sha256sum LinX-Monitor.apk > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinX-Monitor
+          path: |
+            LinX-Monitor.apk
+            SHA256SUMS
+          retention-days: 7
+  smoke:
+    needs: receiver
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LinX-Monitor
+      - name: Launch an isolated copy on a clean emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n lite -p "$ANDROID_AVD_HOME/lite.avd" -k "system-images;android-35;google_apis;x86_64"
+          if [ ! -f "$ANDROID_AVD_HOME/lite.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/lite.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/lite.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/lite.ini"
+          fi
+          emulator -list-avds
+          sudo chown "$USER" /dev/kvm
+          emulator -avd lite -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > "$RUNNER_TEMP/avd.log" 2>&1 &
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { tail -60 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell input keyevent 82
+          adb install -g LinX-Monitor.apk
+          adb logcat -c
+          adb shell wm size 720x1600
+          adb shell wm density 360
+          adb shell am start -W -n app.sakharok.linxmonitor/app.aaps.linx.MonitorActivity
+          sleep 5
+          adb shell uiautomator dump /sdcard/window.xml
+          adb pull /sdcard/window.xml .
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET,subprocess,re
+          nodes=list(ET.parse("window.xml").iter("node"))
+          print([x.get("text") for x in nodes])
+          button=next(x for x in nodes if x.get("text")=="Найти датчик")
+          a,b,c,d=map(int,re.findall(r'\d+',button.get("bounds")))
+          subprocess.check_call(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)])
+          PY
+          sleep 5
+          adb shell uiautomator dump /sdcard/scan.xml
+          adb pull /sdcard/scan.xml .
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          labels=[x.get("text") for x in ET.parse("scan.xml").iter("node")]
+          print(labels)
+          assert "Остановить" in labels
+          PY
+          adb shell input keyevent 223
+          sleep 12
+          adb shell dumpsys activity services app.sakharok.linxmonitor > /tmp/fgs.log
+          grep -i 'isForeground=true' /tmp/fgs.log
+          adb shell input keyevent 224
+          sleep 2
+          adb shell wm dismiss-keyguard
+          adb shell am start -W -n app.sakharok.linxmonitor/app.aaps.linx.MonitorActivity
+          sleep 4
+          adb shell uiautomator dump /sdcard/resume.xml
+          adb pull /sdcard/resume.xml .
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET,subprocess,re
+          nodes=list(ET.parse("resume.xml").iter("node"))
+          print([x.get("text") for x in nodes])
+          button=next(x for x in nodes if x.get("text")=="Остановить")
+          a,b,c,d=map(int,re.findall(r'\d+',button.get("bounds")))
+          subprocess.check_call(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)])
+          PY
+          sleep 5
+          adb shell uiautomator dump /sdcard/end.xml
+          adb pull /sdcard/end.xml .
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          labels=[x.get("text") for x in ET.parse("end.xml").iter("node")]
+          print(labels)
+          assert "Найти датчик" in labels
+          PY
+          adb emu kill || true
