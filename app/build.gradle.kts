@@ -253,3 +253,9 @@ if (!gitAvailable) {
 if (isMaster() && !gitAllCommitted) {
     throw GradleException("There are uncommitted changes. Clone sources again as described in wiki and do not allow gradle update")
 }
+
+// The full APK flavor may be built with either set of drivers. Keep their inventories independent.
+val liteInventory = findProject(":pump:omnipod:dash") == null
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty("sakharok.liteInventory", liteInventory.toString())
+}

@@ -203,13 +203,22 @@ class PluginLifetimeWorkScanTest {
         assertThat(unaccounted).isEmpty()
     }
 
+    // Only the absent drivers may have missing entries. Still fail on missing shared
+    // sites and on any unexpected hit, including an excluded driver reappearing.
+    private val lite = java.lang.Boolean.getBoolean("sakharok.liteInventory")
+
     /** A waiver that matches nothing is stale: a rename or a fix should shorten the list, not rot it. */
     @Test
     fun `no waiver is stale`() {
         val keys = allHits().map { it.key }.toSet()
         val stale = (reviewedSafe.keys + survivesStop.keys).filterNot { it in keys }
 
-        assertThat(stale).isEmpty()
+        val expected = if (lite) setOf(
+            "OmnipodDashPumpPlugin#scope", "OmnipodDashPumpPlugin#onStart",
+            "OmnipodErosPumpPlugin#loopHandler", "OmnipodErosPumpPlugin#pumpDescription", "OmnipodErosPumpPlugin#onStart",
+            "InsightPlugin#serviceConnection", "InsightPlugin#bolusProgressData"
+        ) else emptySet()
+        assertThat(stale).containsExactlyElementsIn(expected)
     }
 
     // ---- pluginScope.launch inventory -------------------------------------------------------------
@@ -340,6 +349,12 @@ class PluginLifetimeWorkScanTest {
     fun `no pluginScope launch entry is stale`() {
         val keys = allHits(queuedWorkPatterns).map { it.siteKey() }.toSet()
 
-        assertThat(pluginScopeLaunches.keys.filterNot { it in keys }).isEmpty()
+        val expected = if (lite) setOf(
+            "DanaRSPlugin.kt#changePump", "DiaconnG8Plugin.kt#changePump", "EquilPumpPlugin.kt#getPumpStatus",
+            "InsightPlugin.kt#onPumpPaired", "OmnipodDashPumpPlugin.kt#refreshStatusOnUnacknowledgedCommands",
+            "OmnipodErosPumpPlugin.kt#queueAcknowledgeAlertsCommand", "OmnipodErosPumpPlugin.kt#pumpDescription",
+            "OmnipodDashPumpPlugin.kt#handleCommandConfirmation"
+        ) else emptySet()
+        assertThat(pluginScopeLaunches.keys.filterNot { it in keys }).containsExactlyElementsIn(expected)
     }
 }

@@ -84,6 +84,8 @@ import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.BooleanNonKey
+import app.aaps.shared.impl.sharedPreferences.legacySakharokGlass
 import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.VisibilityContext
@@ -302,10 +304,12 @@ class ComposeMainActivity : MetroAppCompatActivity() {
 
         setContent {
             if (config.APS) {
-                val appearance = remember { getSharedPreferences("sakharok_appearance", 0) }
-                val glass = remember { mutableStateOf(appearance.getBoolean("glass", true)) }
+                val key = BooleanNonKey.SakharokGlass
+                val glass = remember {
+                    mutableStateOf(preferences.getIfExists(key) ?: legacySakharokGlass(this@ComposeMainActivity) ?: key.defaultValue)
+                }
                 androidx.compose.runtime.LaunchedEffect(glass.value) {
-                    appearance.edit().putBoolean("glass", glass.value).apply()
+                    if (preferences.getIfExists(key) != glass.value) preferences.put(key, glass.value)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalSakharokGlass provides glass

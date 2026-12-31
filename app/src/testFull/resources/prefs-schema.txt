@@ -414,6 +414,7 @@ resistance_lowers_target|BooleanKey|true
 rs_last_clear_key_request|DanaLongKey|true
 rs_logcanulachange|DanaBooleanKey|true
 rs_loginsulinchange|DanaBooleanKey|true
+sakharok_glass|BooleanNonKey|false
 scan_on_connection_error|MedtrumBooleanKey|true
 scene_definitions|StringNonKey|true
 search_history|StringNonKey|false

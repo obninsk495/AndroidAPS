@@ -232,3 +232,6 @@ class SPImpl(
         sharedPreferences.edit().putString(key, value).apply()
 
 }
+/** Read-only fallback for the original Android Lite theme until the local, typed key is written. */
+fun legacySakharokGlass(context: Context): Boolean? =
+    context.getSharedPreferences("sakharok_appearance", Context.MODE_PRIVATE).all["glass"] as? Boolean

@@ -9,6 +9,7 @@ enum class BooleanNonKey(
     override val exportable: Boolean = true
 ) : BooleanNonPreferenceKey {
 
+    SakharokGlass("sakharok_glass", true, exportable = false),
     GeneralSetupWizardProcessed("startupwizard_processed", false),
     SetupWizardIUnderstand("I_understand", false),
     ObjectivesLoopUsed("ObjectivesLoopUsed", false),

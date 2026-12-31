@@ -67,10 +67,12 @@ class PreferenceKeySnapshotTest {
     @Test
     fun `every preference key and its exportable flag is recorded`() {
         val keys = allKeys()
+        val lite = java.lang.Boolean.getBoolean("sakharok.liteInventory")
         check(keys.size > 200) { "Found only ${keys.size} keys - the classpath scan broke, and an empty scan would rewrite the snapshot to nothing" }
 
         val rendered = render(keys) + "\n"
-        val snapshot = File(repoRoot(), "app/src/testFull/resources/prefs-schema.txt")
+        val fileName = if (lite) "prefs-schema-lite.txt" else "prefs-schema.txt"
+        val snapshot = File(repoRoot(), "app/src/testFull/resources/$fileName")
 
         // Compared with the line endings normalised. Git checks this file out with CRLF on Windows
         // while the text built above always uses LF, so a byte comparison fails after every checkout,

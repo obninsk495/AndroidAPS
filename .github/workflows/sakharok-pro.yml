@@ -1,7 +1,7 @@
-name: Sakharok Pro Lite Medtrum Resume 4.0.2 full release (unsigned)
+name: Sakharok Pro Lite Medtrum Guard 4.0.2 full release (unsigned)
 on:
   push:
-    branches: [sakharok-lite-resume-apk-402]
+    branches: [sakharok-lite-guard-402]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,25 +18,29 @@ jobs:
       - run: |
           git merge-base --is-ancestor "1fa8d4ac3a83a01e5019f7e7535ba5db6a9db7e6" HEAD
           git diff --exit-code
-          git diff --exit-code 1fa8d4ac3a83a01e5019f7e7535ba5db6a9db7e6 HEAD -- . ':(exclude).github/workflows/sakharok-pro.yml'
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Assemble Sakharok Pro Lite fullRelease without a signing key
         run: |
-          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true :app:assembleFullRelease
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true :app:assembleFullRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code (429|502|503|504)|Read timed out' "$RUNNER_TEMP/gradle.log"; then exit 1; fi
+            sleep $((attempt * 50))
+          done
           apks=(app/build/outputs/apk/full/release/*-unsigned.apk)
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
-          unzip -tq Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
-          sha256sum Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk > SHA256SUMS
+          cp "${apks[0]}" Sakharok-Pro-Lite-Guard-4.0.2-unsigned.apk
+          unzip -tq Sakharok-Pro-Lite-Guard-4.0.2-unsigned.apk
+          sha256sum Sakharok-Pro-Lite-Guard-4.0.2-unsigned.apk > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Sakharok-Pro-Lite-Resume-4.0.2-unsigned
+          name: Sakharok-Pro-Lite-Guard-4.0.2-unsigned
           path: |
-            Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
+            Sakharok-Pro-Lite-Guard-4.0.2-unsigned.apk
             SHA256SUMS
           if-no-files-found: error
           retention-days: 7
@@ -56,23 +60,36 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Import, configuration, pump selection and Medtrum checks
+      - name: All Android host and unit tests on Lite
         run: |
-          set -euo pipefail
-          bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true --continue \
-            :ui:testAndroidHostTest --tests '*ImportViewModelTest' --tests '*SakharokLayoutTest' \
-            :implementation:testAndroidHostTest --tests '*PluginStore*Test' \
-            :plugins:source:testAndroidHostTest --tests '*XdripSource*Test' --tests '*Aidex*Test' \
-            :pump:medtrum:testDebugUnitTest
-      - name: Collect test counts
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if bash gradlew --no-daemon --console=plain --max-workers=3 -PsakharokLite=true --continue testAndroidHostTest testDebugUnitTest :app:testFullDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code (429|502|503|504)|Read timed out' "$RUNNER_TEMP/gradle.log"; then exit 1; fi
+            sleep $((attempt * 50))
+          done
+      - name: Count cases, report failures and check the regression suites actually ran
         if: always()
         run: |
           python3 - <<'PY'
-          import pathlib, xml.etree.ElementTree as ET
-          for name in ['ui','implementation','plugins/source','pump/medtrum']:
-              reports = [ET.parse(p).getroot() for p in pathlib.Path(name+'/build/test-results').rglob('TEST-*.xml')]
-              print(name, {k:sum(int(r.get(k,0)) for r in reports) for k in ['tests','failures','errors','skipped']})
+          import pathlib, xml.etree.ElementTree as ET, collections
+          results=collections.Counter()
+          passed=collections.Counter()
+          for p in pathlib.Path('.').rglob('TEST-*.xml'):
+              if '/build/test-results/' not in str(p): continue
+              for t in ET.parse(p).iter('testcase'):
+                  state=next((x for x in ['error','failure','skipped'] if t.find(x) is not None),'pass')
+                  results[state]+=1
+                  if state=='pass': passed[t.get('classname').split('.')[-1]]+=1
+                  else: print('CASE',state,t.get('classname'),t.get('name'),str(t.find(state).get('message'))[:700])
+          print('TOTAL', results)
+          for suite in ['PreferenceKeySnapshotTest','RawPreferenceStoreScanTest','PluginLifetimeWorkScanTest','SPImplTest','MedtrumBleTransportContractTest','MedtrumHandoffAuditTest','MedtrumPatchViewModelTest']:
+              print('SUITE',suite,passed[suite])
+              assert passed[suite]>0
+          assert results['pass']>7400 and not results['failure'] and not results['error']
           PY
+      - if: always()
+        run: git diff --exit-code
   smoke:
     needs: full
     if: needs.full.result == 'success'
@@ -84,7 +101,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sakharok-Pro-Lite-Resume-4.0.2-unsigned
+          name: Sakharok-Pro-Lite-Guard-4.0.2-unsigned
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -93,7 +110,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           keytool -genkeypair -alias smoke -keystore "$RUNNER_TEMP/test.p12" -storepass smokeOnly -keyalg RSA -validity 1 -dname "CN=Disposable emulator test"
-          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-Resume-4.0.2-unsigned.apk
+          "$bt" sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:smokeOnly --out "$RUNNER_TEMP/test.apk" Sakharok-Pro-Lite-Guard-4.0.2-unsigned.apk
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"

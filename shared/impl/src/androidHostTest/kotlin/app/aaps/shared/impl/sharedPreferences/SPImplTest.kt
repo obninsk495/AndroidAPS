@@ -33,6 +33,19 @@ class SPImplTest {
     }
 
     @Test
+    fun legacyThemeIsOptionalAndKeepsClassic() {
+        val old = SharedPreferencesMock()
+        whenever(context.getSharedPreferences("sakharok_appearance", Context.MODE_PRIVATE)).thenReturn(old)
+        assertThat(legacySakharokGlass(context)).isNull()
+        old.edit().putBoolean("glass", false).apply()
+        assertThat(legacySakharokGlass(context)).isFalse()
+        old.edit().putBoolean("glass", true).apply()
+        assertThat(legacySakharokGlass(context)).isTrue()
+        old.edit().putString("glass", "invalid").apply()
+        assertThat(legacySakharokGlass(context)).isNull()
+    }
+
+    @Test
     fun edit() {
         sut.edit { putBoolean("test", true) }
         assertThat(sut.getBoolean("test", false)).isTrue()
