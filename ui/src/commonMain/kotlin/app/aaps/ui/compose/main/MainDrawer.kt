@@ -104,6 +104,7 @@ fun MainDrawer(
                     MenuRule()
                     GlassDestination(ElementType.ABOUT, Color(0xFF535CCB), onNavigate)
                 }
+                LinxCheckButton()
                 SectionTitle("Оформление")
                 StyleSelector(true) { style?.value = false }
                 if (showExit) {
@@ -144,6 +145,7 @@ fun MainDrawer(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
+            LinxCheckButton()
             if (style != null) StyleSelector(false) { style.value = true }
             DrawerMenuItem(ElementType.TREATMENTS, enabled = isTreatmentsEnabled) { onNavigate(NavigationRequest.Element(ElementType.TREATMENTS)) }
             DrawerMenuItem(ElementType.HISTORY_BROWSER) { onNavigate(NavigationRequest.Element(ElementType.HISTORY_BROWSER)) }

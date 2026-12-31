@@ -100,3 +100,13 @@ internal fun OwlMark(modifier: Modifier) {
         }, navy)
     }
 }
+
+val LocalLinxCheck = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+@Composable
+internal fun LinxCheckButton() {
+    val open = LocalLinxCheck.current ?: return
+    OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text("LinX · Проверка Bluetooth")
+    }
+}

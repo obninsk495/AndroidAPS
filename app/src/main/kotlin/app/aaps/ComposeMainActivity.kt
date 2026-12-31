@@ -312,7 +312,10 @@ class ComposeMainActivity : MetroAppCompatActivity() {
                     if (preferences.getIfExists(key) != glass.value) preferences.put(key, glass.value)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
-                    LocalSakharokGlass provides glass
+                    LocalSakharokGlass provides glass,
+                    app.aaps.ui.compose.main.LocalLinxCheck provides {
+                        startActivity(Intent(this@ComposeMainActivity, app.aaps.linx.LinxActivity::class.java))
+                    }
                 ) { MainContent() }
             } else MainContent()
         }

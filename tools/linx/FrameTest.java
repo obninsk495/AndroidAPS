@@ -1,0 +1,34 @@
+package app.aaps.linx;
+import java.util.Arrays;
+public final class FrameTest {
+    static final String NAME="LinX-1234567890";
+    static byte[] bytes(String s){return java.util.HexFormat.of().parseHex(s);}
+    static void reject(byte[] data,String name,String msg){
+        try{LinxFrame.parse(data,name);throw new AssertionError();}
+        catch(IllegalArgumentException ex){if(msg!=null && !ex.getMessage().contains(msg))throw ex;}
+    }
+    public static void main(String[] args){
+        byte[] ref=bytes("02010603021f1817ff5900605401001f5c803e54803a4e803600007eaedd011309416944455820582d3232323232413257433808ff590000f4058a360000");
+        reject(ref,"AiDEX X-22222A2WC8","Статус");
+        byte[] b=bytes("02010603021f1817ff59007d0000001f68803e54803a4e80360000e1d9a83210094c696e582d31323334353637383930");
+        LinxFrame f=LinxFrame.parse(b,NAME);
+        assert f.mg==104 && f.minute==125;
+        reject(b,"LinX-1234567891",null);
+        for(int i=0;i<b.length;i++)reject(Arrays.copyOf(b,i),NAME,null);
+        for(int i=11;i<31;i++)for(int j=0;j<8;j++){
+            byte[] copy=b.clone();copy[i]^=1<<j;reject(copy,NAME,"суммы");
+        }
+        LinxFrame.Stream s=new LinxFrame.Stream();
+        assert !s.accept(f,0,18000);
+        assert !s.accept(f,2000,1000);
+        assert s.accept(f,1000,1000);
+        assert !s.accept(f,30000,30000) && s.seen==1000;
+        assert s.visible(90999) && !s.visible(91000);
+        assert s.accept(LinxFrame.parse(bytes("02010603021f1817ff59007e0000001f66803e54803a4e80360000579771ea10094c696e582d31323334353637383930"),NAME),92000,92000);
+        assert !s.accept(f,94000,94000) && s.value==102;
+        assert !s.accept(LinxFrame.parse(bytes("02010603021f1817ff59007e0000001f67803e54803a4e8036000078de2a5410094c696e582d31323334353637383930"),NAME),95000,95000);
+        assert s.conflict && !s.visible(96000);
+        assert !s.accept(LinxFrame.parse(bytes("02010603021f1817ff59007f0000001f6c803e54803a4e80360000513a4fd110094c696e582d31323334353637383930"),NAME),155000,155000);
+        System.out.println("PASS: public status sample, LinX synthetic frames, 160 bit errors, truncation, identity, replay, expiry, conflict");
+    }
+}

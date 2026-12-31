@@ -1,0 +1,77 @@
+name: LinX passive receiver checks
+on:
+  push:
+    branches: [sakharok-linx-passive-402]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receiver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate packets and build isolated diagnostic
+        run: |
+          set -euo pipefail
+          src=app/src/main/java/app/aaps/linx
+          mkdir tests classes dex
+          javac -encoding UTF-8 -d tests "$src/LinxFrame.java" tools/linx/FrameTest.java
+          java -ea -cp tests app.aaps.linx.FrameTest
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          export PATH="$(dirname "$bt"):$PATH"
+          platform="$ANDROID_HOME/platforms/android-35/android.jar"
+          test -f "$platform"
+          javac --release 11 -encoding UTF-8 -cp "$platform" -d classes "$src"/*.java
+          d8 --min-api 31 --lib "$platform" --output dex classes/app/aaps/linx/*.class
+          aapt2 link -I "$platform" --manifest tools/linx/AndroidManifest.xml -o raw.apk
+          zip -qj raw.apk dex/classes.dex
+          zipalign -f 4 raw.apk aligned.apk
+          keytool -genkeypair -alias diagnostic -keystore "$RUNNER_TEMP/check.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=Sakharok LinX test"
+          apksigner sign --ks "$RUNNER_TEMP/check.p12" --ks-pass pass:testOnly --out LinX-Check.apk aligned.apk
+          apksigner verify --verbose --print-certs LinX-Check.apk
+          aapt dump permissions LinX-Check.apk
+          sha256sum LinX-Check.apk > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinX-Check
+          path: |
+            LinX-Check.apk
+            SHA256SUMS
+          retention-days: 7
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build full Lite with receiver
+        run: |
+          set -eo pipefail
+          for i in 1 2 3; do
+            if bash gradlew --no-daemon --max-workers=3 -PsakharokLite=true :app:assembleFullRelease 2>&1 | tee "$RUNNER_TEMP/build.log"; then break; fi
+            if [ "$i" = 3 ] || ! grep -Eq 'status code (429|502|503|504)|Read timed out' "$RUNNER_TEMP/build.log"; then exit 1; fi
+            sleep $((i*50))
+          done
+          cp app/build/outputs/apk/full/release/*-unsigned.apk Sakharok-LinX-unsigned.apk
+          unzip -tq Sakharok-LinX-unsigned.apk
+          sha256sum Sakharok-LinX-unsigned.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sakharok-LinX-unsigned
+          path: |
+            Sakharok-LinX-unsigned.apk
+            SHA256SUMS
+          retention-days: 7

@@ -66,6 +66,9 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
 
+        <activity android:name="app.aaps.linx.LinxActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <activity
             android:name="app.aaps.ComposeMainActivity"
             android:exported="true"
