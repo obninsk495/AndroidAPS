@@ -1,7 +1,7 @@
 name: AAPS LinX integrated BLE scan
 on:
   push:
-    branches: [sakharok-linx-integrated-scan-402-test]
+    branches: [sakharok-linx-glass-402]
   workflow_dispatch:
 permissions:
   contents: read
@@ -160,19 +160,19 @@ jobs:
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           export PATH="$(dirname "$bt"):$PATH"
           keytool -genkeypair -alias trial -keystore "$RUNNER_TEMP/test.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=AAPS LinX trial"
-          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-TEST.apk Sakharok-LinX-unsigned.apk
-          apksigner verify --verbose AAPS-LinX-TEST.apk
-          aapt dump badging AAPS-LinX-TEST.apk > manifest.txt
-          grep "package: name='app.sakharok.linxtrial'" manifest.txt
-          aapt dump xmltree AAPS-LinX-TEST.apk AndroidManifest.xml > tree.txt
+          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-Glass.apk Sakharok-LinX-unsigned.apk
+          apksigner verify --verbose AAPS-LinX-Glass.apk
+          aapt dump badging AAPS-LinX-Glass.apk > manifest.txt
+          grep "package: name='app.sakharok.linxglass'" manifest.txt
+          aapt dump xmltree AAPS-LinX-Glass.apk AndroidManifest.xml > tree.txt
           grep 'linx.MonitorActivity' tree.txt
           grep 'linx.MonitorService' tree.txt
-          sha256sum AAPS-LinX-TEST.apk > SHA256SUMS
+          sha256sum AAPS-LinX-Glass.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: AAPS-LinX-TEST
+          name: AAPS-LinX-Glass
           path: |
-            AAPS-LinX-TEST.apk
+            AAPS-LinX-Glass.apk
             SHA256SUMS
           retention-days: 7
 
@@ -186,7 +186,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: AAPS-LinX-TEST
+          name: AAPS-LinX-Glass
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -210,10 +210,12 @@ jobs:
           timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
           adb shell input keyevent 82
-          adb install -g AAPS-LinX-TEST.apk
+          adb shell wm size 720x1600
+          adb shell wm density 360
+          adb install -g AAPS-LinX-Glass.apk
           adb logcat -c
-          adb shell monkey -p app.sakharok.linxtrial -c android.intent.category.LAUNCHER 1
+          adb shell monkey -p app.sakharok.linxglass -c android.intent.category.LAUNCHER 1
           sleep 20
-          adb shell pidof app.sakharok.linxtrial || { adb logcat -d -b crash; exit 1; }
-          adb shell dumpsys activity activities | grep 'app.sakharok.linxtrial' | head -10 || true
+          adb shell pidof app.sakharok.linxglass || { adb logcat -d -b crash; exit 1; }
+          adb shell dumpsys activity activities | grep 'app.sakharok.linxglass' | head -10 || true
           adb emu kill || true

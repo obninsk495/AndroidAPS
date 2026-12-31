@@ -1,6 +1,9 @@
 package app.aaps.ui.compose.main
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -61,7 +64,7 @@ fun MainTopBar(
             }
         },
         navigationIcon = {
-            IconButton(onClick = onMenuClick) {
+            IconButton(onClick = onMenuClick, modifier = if (glassMenus()) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape) else Modifier) {
                 Icon(
                     imageVector = Icons.Default.Menu,
                     contentDescription = stringResource(CoreUiStrings.open_navigation)
@@ -69,7 +72,7 @@ fun MainTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onPreferencesClick) {
+            IconButton(onClick = onPreferencesClick, modifier = if (glassMenus()) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape) else Modifier) {
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = stringResource(CoreUiStrings.settings)

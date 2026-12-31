@@ -15,7 +15,7 @@ public final class MonitorActivity extends Activity {
     private final SimpleDateFormat clock=new SimpleDateFormat("HH:mm",Locale.getDefault());
     private TextView status,current,sub,notes,recent,heading;
     private Button start,forget;
-    private LinearLayout list;
+    private LinearLayout list,ranges;
     private Graph graph;
     private SharedPreferences store;
     private History cached;
@@ -49,24 +49,27 @@ public final class MonitorActivity extends Activity {
         });
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12),dp(10),dp(12),dp(24));root.addView(box);setContentView(root);
-        heading=text(box,"LinX   /   Монитор",22,white);
+        heading=text(box,"LinX  ·  Монитор",22,white);
         text(box,"Тестовый приём · не для терапии",15,0xffffcc83);
         LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);
         hero.setBackground(card(0xff102f40));box.addView(hero);
         current=text(hero,"—",34,mint);
         sub=text(hero,"",15,white);
         status=text(box,"",15,gray);
+        status.setTextIsSelectable(false);
         start=button(box,"Найти датчик",v->{
             MonitorService s=MonitorService.active;
             if(s==null)begin(store.getString("name",""));
             else {stopService(new Intent(this,MonitorService.class));error="";cached=null;}
         });
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);box.addView(list);
-        LinearLayout ranges=new LinearLayout(this);box.addView(ranges);
+        ranges=new LinearLayout(this);box.addView(ranges);
         for(int h:new int[]{1,3,6,24}){
-            Button b=button(ranges,h+" ч",v->{hours=h;graph.invalidate();});
+            Button b=button(ranges,h+" ч",v->{hours=h;updateRange(ranges);graph.invalidate();});
+            b.setTag(h);b.setTextSize(14);b.setMinWidth(0);b.setPadding(0,0,0,0);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(6),dp(2),dp(6));b.setLayoutParams(lp);
         }
+        updateRange(ranges);
         graph=new Graph();graph.setBackground(card(0xff102537));box.addView(graph,new LinearLayout.LayoutParams(-1,dp(195)));
         notes=text(box,"",14,gray);recent=text(box,"",16,white);
         forget=button(box,"Сменить датчик / очистить",v->new AlertDialog.Builder(this)
@@ -75,6 +78,14 @@ public final class MonitorActivity extends Activity {
                 if(MonitorService.active==null){store.edit().clear().apply();cached=null;error="";render();}
             }).show());
         text(box,"Данные хранятся на телефоне. График показывает время приёма. Разрывы оставлены пустыми. При остановке приложения Android уведомления могут не прийти.",14,gray);
+    }
+    void updateRange(LinearLayout ranges){
+        for(int i=0;i<ranges.getChildCount();i++){
+            Button b=(Button)ranges.getChildAt(i);
+            boolean on=(Integer)b.getTag()==hours;
+            b.setSelected(on);b.setBackground(card(on?mint:0xff102537));
+            b.setTextColor(on?0xff082335:white);
+        }
     }
     void begin(String name){
         if(Build.VERSION.SDK_INT<31){error="Для поиска LinX нужен Android 12 или новее";return;}
@@ -104,7 +115,7 @@ public final class MonitorActivity extends Activity {
         boolean live=s!=null&&s.fresh();
         if(s!=null)cached=s.history;
         if(cached==null)cached=History.read(store.getString("rows",""));
-        heading.setText(name.isEmpty()?"LinX   /   Монитор":"LinX   ·   …"+name.substring(Math.max(0,name.length()-5)));
+        heading.setText(name.isEmpty()?"LinX  ·  Монитор":"LinX   ·   …"+name.substring(Math.max(0,name.length()-5)));
         start.setText(s!=null?"Остановить":name.isEmpty()?"Найти датчик":"Возобновить приём");
         forget.setVisibility(s==null&&!name.isEmpty()?View.VISIBLE:View.GONE);
         current.setText(live?mg(s.data.value)+" ммоль/л":"—");
@@ -116,7 +127,19 @@ public final class MonitorActivity extends Activity {
             label="Пакеты BLE "+s.total+" · с именем "+s.named+"\nCGM "+s.cgm+" · похожих "+s.similar+
                 "\n"+(s.choices.isEmpty()?"Оставь экран включённым до 5 минут":"Сверь номер на упаковке и выбери датчик");
         }
-        if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+s.diagnosis;
+        if(s!=null&&!name.isEmpty()){
+            if(s.lastPacket<0)label="Датчик выбран · жду пакет";
+            else {
+                label="Пакет "+Math.max(0,(SystemClock.elapsedRealtime()-s.lastPacket)/1000)+" с назад   ·   принято "+s.data.count+"   ·   отклонено "+s.bad;
+                if(s.details.status>=0)label+="\n"+s.details.describe();
+            }
+        }
+        if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+(s.diagnosis.equals("Статус датчика 8")?
+            "Код 8 не расшифрован. Показание исключено.":s.diagnosis);
+        status.setTextColor(s!=null&&!s.diagnosis.isEmpty()?0xffffcd8a:gray);
+        graph.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);
+        ranges.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);
+        recent.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);
         if(s!=null&&!s.nm.areNotificationsEnabled())label+="\nУведомления отключены";
         status.setText(error.isEmpty()?label:error);
         String ids=s!=null&&name.isEmpty()?s.choices.toString():"";
@@ -128,7 +151,7 @@ public final class MonitorActivity extends Activity {
             });
         }
         graph.invalidate();
-        notes.setText("За "+hours+" ч · ммоль/л   /   В истории "+cached.rows.size()+" отсч.");
+        notes.setText(cached.rows.isEmpty()?"График появится после первого принятого отсчёта.":"За "+hours+" ч · ммоль/л   /   В истории "+cached.rows.size()+" отсч.");
         StringBuilder lines=new StringBuilder("Последние отсчёты");
         for(int i=cached.rows.size()-1;i>=Math.max(0,cached.rows.size()-6);i--){
             History.Point p=cached.rows.get(i);

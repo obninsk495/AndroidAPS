@@ -14,6 +14,8 @@ public final class MonitorService extends Service {
     final Handler ui=new Handler(Looper.getMainLooper());
     final LinxFrame.Stream data=new LinxFrame.Stream();
     final Set<String> choices=new LinkedHashSet<>();
+    final LinxFrame.Diagnostics details=new LinxFrame.Diagnostics();
+    long lastPacket=-1;
     History history;
     String selected="",address="",diagnosis="";
     long started,nextTry;
@@ -120,8 +122,10 @@ public final class MonitorService extends Service {
         if(!selected.equals(name)||!address.equals(mac))return;
         long now=SystemClock.elapsedRealtime(),at=r.getTimestampNanos()/1000000L;
         try{
-            LinxFrame f=LinxFrame.parse(rec.getBytes(),name);
+            lastPacket=at;
+            LinxFrame f=LinxFrame.parse(rec.getBytes(),name,details);
             if(!data.accept(f,at,now)){
+                diagnosis="Повтор или устаревший пакет";
                 if(data.conflict){blocked=true;diagnosis="Конфликт данных. Проверь датчик.";endScan();refresh();}
                 return;
             }

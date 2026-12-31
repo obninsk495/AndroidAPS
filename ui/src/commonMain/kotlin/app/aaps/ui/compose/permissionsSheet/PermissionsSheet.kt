@@ -13,7 +13,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import app.aaps.ui.compose.main.MenuGroup
+import app.aaps.ui.compose.main.menuBase
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
@@ -43,7 +48,7 @@ fun PermissionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = menuBase()
     ) {
         PermissionsSheetContent(
             items = items,
@@ -84,7 +89,7 @@ internal fun PermissionsSheetContent(
             )
             Spacer(Modifier.height(16.dp))
 
-            LazyColumn {
+            LazyColumn(modifier = Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(items, key = { it.group.permissions.joinToString() }) { item ->
                     PermissionRow(
                         item = item,
@@ -108,42 +113,30 @@ private fun PermissionRow(
     item: PermissionItem,
     onGrant: () -> Unit,
 ) {
-    ListItem(
-        leadingContent = {
-            if (item.granted) {
+    MenuGroup(Modifier.padding(vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.CheckCircle,
+                    imageVector = if (item.granted) Icons.Default.CheckCircle else Icons.Default.Warning,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (item.granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(item.group.rationaleTitle), style = MaterialTheme.typography.titleMedium)
             }
-        },
-        headlineContent = {
-            Text(stringResource(item.group.rationaleTitle))
-        },
-        supportingContent = {
-            Text(
-                text = stringResource(item.group.rationaleDescription),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        },
-        trailingContent = {
-            if (!item.granted || item.group.alwaysShowAction) {
-                TextButton(onClick = onGrant) {
-                    Text(
-                        stringResource(
-                            if (item.granted) UiStrings.permission_change
-                            else UiStrings.permission_grant
-                        )
-                    )
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(item.group.rationaleDescription), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!item.granted) {
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(UiStrings.permission_grant))
+                }
+            } else if (item.group.alwaysShowAction) {
+                TextButton(onClick = onGrant, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(UiStrings.permission_change))
                 }
             }
         }
-    )
+    }
 }

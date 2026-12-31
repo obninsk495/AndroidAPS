@@ -11,7 +11,16 @@ public final class FrameTest {
         byte[] ref=bytes("02010603021f1817ff5900605401001f5c803e54803a4e803600007eaedd011309416944455820582d3232323232413257433808ff590000f4058a360000");
         reject(ref,"AiDEX X-22222A2WC8","Статус");
         byte[] b=bytes("02010603021f1817ff59007d0000001f68803e54803a4e80360000e1d9a83210094c696e582d31323334353637383930");
-        LinxFrame f=LinxFrame.parse(b,NAME);
+        LinxFrame.Diagnostics d=new LinxFrame.Diagnostics();
+        try { LinxFrame.parse(ref,"AiDEX X-22222A2WC8",d);throw new AssertionError(); }
+        catch(IllegalArgumentException ex){assert d.status==1 && d.valid && d.quality==62;}
+        byte[] eight=bytes("02010603021f1817ff59007d0008001f68803e54803a4e80360000077df8d110094c696e582d31323334353637383930");
+        try {LinxFrame.parse(eight,NAME,d);throw new AssertionError();}
+        catch(IllegalArgumentException ex){assert d.status==8 && d.valid && d.quality==62 && ex.getMessage().endsWith(" 8");}
+        LinxFrame f=LinxFrame.parse(b,NAME,d);
+        assert d.status==0 && d.valid && d.quality==62;
+        try {LinxFrame.parse(new byte[0],NAME,d);throw new AssertionError();}
+        catch(IllegalArgumentException ex){assert d.describe().isEmpty();}
         assert f.mg==104 && f.minute==125;
         reject(b,"LinX-1234567891",null);
         for(int i=0;i<b.length;i++)reject(Arrays.copyOf(b,i),NAME,null);

@@ -306,7 +306,7 @@ class ComposeMainActivity : MetroAppCompatActivity() {
             if (config.APS) {
                 val key = BooleanNonKey.SakharokGlass
                 val glass = remember {
-                    mutableStateOf(preferences.getIfExists(key) ?: legacySakharokGlass(this@ComposeMainActivity) ?: key.defaultValue)
+                    mutableStateOf(preferences.getIfExists(key) ?: legacySakharokGlass(this@ComposeMainActivity) ?: true)
                 }
                 androidx.compose.runtime.LaunchedEffect(glass.value) {
                     if (preferences.getIfExists(key) != glass.value) preferences.put(key, glass.value)

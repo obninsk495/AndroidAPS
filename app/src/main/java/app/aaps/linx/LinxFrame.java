@@ -16,7 +16,20 @@ final class LinxFrame {
         return name != null && name.matches("(?:LinX-|AiDEX X-)[A-Za-z0-9]{10,18}");
     }
     // Parse individual AD elements. Android's manufacturer map may overwrite the first 0059 element.
+    static final class Diagnostics {
+        int status=-1,quality=-1;
+        boolean valid;
+        void clear(){status=quality=-1;valid=false;}
+        String describe(){
+            if(status<0)return "";
+            return "CRC ✓   ·   статус "+status+"\nФлаг valid "+(valid?1:0)+"   ·   поле quality "+quality;
+        }
+    }
     static LinxFrame parse(byte[] packet, String selected) {
+        return parse(packet,selected,null);
+    }
+    static LinxFrame parse(byte[] packet,String selected,Diagnostics details) {
+        if(details!=null)details.clear();
         check(packet!=null && matches(selected),"Нет данных");
         boolean named=false, service=false, haveName=false;
         int offset=-1;
@@ -50,6 +63,11 @@ final class LinxFrame {
         }
         check(crc==dword(packet,offset+16),"Ошибка контрольной суммы");
         int minute=word(packet,offset), raw=word(packet,offset+5), mg=raw&1023;
+        if(details!=null){
+            details.status=u(packet,offset+2);
+            details.quality=u(packet,offset+7);
+            details.valid=(raw&0x8000)!=0;
+        }
         check(u(packet,offset+2)==0,"Статус датчика "+u(packet,offset+2));
         check(minute>=60 && minute<21600,"Вне тестового диапазона времени");
         check((raw&0x8000)!=0 && mg>=18 && mg<=800,"Недействительное значение");

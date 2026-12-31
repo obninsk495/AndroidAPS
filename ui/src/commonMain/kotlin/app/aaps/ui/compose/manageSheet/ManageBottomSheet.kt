@@ -555,8 +555,8 @@ private class GridSectionScope(private val role: ClientRole) {
 private fun SectionHeader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = if (glassMenus()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
         // A heading, like its collapsible sibling below. This one does not expand, but a screen
         // reader skimming by heading should still stop on it.
         modifier = Modifier

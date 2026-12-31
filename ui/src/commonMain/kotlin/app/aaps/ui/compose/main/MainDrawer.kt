@@ -76,13 +76,15 @@ fun MainDrawer(
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Сахарок Pro Lite", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("AAPS $versionName", style = MaterialTheme.typography.bodySmall)
+                        Text("Сахарок", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("AAPS $versionName · LinX TEST", style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = { scope.launch { drawerState.close() } }) {
                         Icon(Icons.Default.Close, "Закрыть меню")
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                LinxCheckButton()
                 SectionTitle("Дневник")
                 MenuGroup(Modifier.padding(horizontal = 16.dp)) {
                     GlassDestination(ElementType.TREATMENTS, Color(0xFF2878DF), onNavigate, isTreatmentsEnabled)
@@ -104,7 +106,6 @@ fun MainDrawer(
                     MenuRule()
                     GlassDestination(ElementType.ABOUT, Color(0xFF535CCB), onNavigate)
                 }
-                LinxCheckButton()
                 SectionTitle("Оформление")
                 StyleSelector(true) { style?.value = false }
                 if (showExit) {

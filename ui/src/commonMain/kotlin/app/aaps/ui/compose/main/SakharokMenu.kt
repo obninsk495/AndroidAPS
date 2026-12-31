@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,11 +35,11 @@ internal fun menuBase(): Color =
 
 @Composable
 internal fun MenuGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(18.dp)
     val ink = MaterialTheme.colorScheme.onSurface
     Column(modifier.fillMaxWidth().clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0x241DB9C5), ink.copy(alpha = 0.055f))))
-        .border(1.dp, ink.copy(alpha = 0.14f), shape), content = content)
+        .background(Brush.linearGradient(listOf(Color(0x201DB9C5), ink.copy(alpha = 0.055f))))
+        .border(1.dp, ink.copy(alpha = 0.09f), shape), content = content)
 }
 
 @Composable
@@ -106,7 +107,8 @@ val LocalLinxCheck = staticCompositionLocalOf<(() -> Unit)?> { null }
 @Composable
 internal fun LinxCheckButton() {
     val open = LocalLinxCheck.current ?: return
-    OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text("LinX · Монитор (тест)")
+    MenuGroup(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        MenuLine("LinX · Монитор", Icons.Default.Search, Color(0xFF11B3A7),
+            note = "Тестовый приём Bluetooth", onClick = open)
     }
 }

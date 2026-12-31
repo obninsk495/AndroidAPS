@@ -95,12 +95,12 @@ fun ProfileChip(
                         tint = accentColor,
                         modifier = Modifier.size(AapsSpacing.chipIconSize)
                     )
-                    // One line beside BG, where a second line made the header taller
+                    // Allow a second line for compact screens.
                     Text(
                         text = profileName,
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentColor,
-                        maxLines = maxLines,
+                        maxLines = maxOf(2, maxLines),
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f, fill = false)
