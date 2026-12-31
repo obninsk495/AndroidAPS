@@ -1,7 +1,7 @@
-name: LinX independent monitor
+name: AAPS LinX integrated BLE scan
 on:
   push:
-    branches: [sakharok-linx-monitor-402]
+    branches: [sakharok-linx-integrated-scan-402]
   workflow_dispatch:
 permissions:
   contents: read
@@ -133,4 +133,87 @@ jobs:
           print(labels)
           assert "Найти датчик" in labels
           PY
+          adb emu kill || true
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build full Lite with receiver
+        run: |
+          set -eo pipefail
+          for i in 1 2 3; do
+            if bash gradlew --no-daemon --max-workers=3 -PsakharokLite=true :app:assembleFullRelease 2>&1 | tee "$RUNNER_TEMP/build.log"; then break; fi
+            if [ "$i" = 3 ] || ! grep -Eq 'status code (429|502|503|504)|Read timed out' "$RUNNER_TEMP/build.log"; then exit 1; fi
+            sleep $((i*50))
+          done
+          cp app/build/outputs/apk/full/release/*-unsigned.apk Sakharok-LinX-unsigned.apk
+          unzip -tq Sakharok-LinX-unsigned.apk
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          export PATH="$(dirname "$bt"):$PATH"
+          keytool -genkeypair -alias trial -keystore "$RUNNER_TEMP/test.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=AAPS LinX trial"
+          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-TEST.apk Sakharok-LinX-unsigned.apk
+          apksigner verify --verbose AAPS-LinX-TEST.apk
+          aapt dump badging AAPS-LinX-TEST.apk > manifest.txt
+          grep "package: name='app.sakharok.linxtrial'" manifest.txt
+          aapt dump xmltree AAPS-LinX-TEST.apk AndroidManifest.xml > tree.txt
+          grep 'linx.MonitorActivity' tree.txt
+          grep 'linx.MonitorService' tree.txt
+          sha256sum AAPS-LinX-TEST.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AAPS-LinX-TEST
+          path: |
+            AAPS-LinX-TEST.apk
+            SHA256SUMS
+          retention-days: 7
+
+  launch:
+    needs: integration
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AAPS-LinX-TEST
+      - name: Launch an isolated copy on a clean emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n lite -p "$ANDROID_AVD_HOME/lite.avd" -k "system-images;android-35;google_apis;x86_64"
+          if [ ! -f "$ANDROID_AVD_HOME/lite.ini" ]; then
+            test -f "$ANDROID_AVD_HOME/lite.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/lite.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/lite.ini"
+          fi
+          emulator -list-avds
+          sudo chown "$USER" /dev/kvm
+          emulator -avd lite -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > "$RUNNER_TEMP/avd.log" 2>&1 &
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { tail -60 "$RUNNER_TEMP/avd.log"; exit 1; }
+          timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
+          for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
+          adb shell input keyevent 82
+          adb install -g AAPS-LinX-TEST.apk
+          adb logcat -c
+          adb shell monkey -p app.sakharok.linxtrial -c android.intent.category.LAUNCHER 1
+          sleep 20
+          adb shell pidof app.sakharok.linxtrial || { adb logcat -d -b crash; exit 1; }
+          adb shell dumpsys activity activities | grep 'app.sakharok.linxtrial' | head -10 || true
           adb emu kill || true

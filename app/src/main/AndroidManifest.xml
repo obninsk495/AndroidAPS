@@ -32,6 +32,7 @@
     <!-- To receive data from Aidex -->
     <uses-permission android:name="com.microtechmd.cgms.aidex.permissions.RECEIVE_BG_ESTIMATE" />
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <application
         android:name="app.aaps.MainApp"
         android:allowBackup="false"
@@ -66,7 +67,8 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
 
-        <activity android:name="app.aaps.linx.LinxActivity" android:exported="false"
+        <service android:name="app.aaps.linx.MonitorService" android:foregroundServiceType="connectedDevice" android:exported="false" />
+        <activity android:name="app.aaps.linx.MonitorActivity" android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <activity

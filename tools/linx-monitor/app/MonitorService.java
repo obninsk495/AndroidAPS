@@ -9,7 +9,7 @@ import java.util.*;
 
 public final class MonitorService extends Service {
     static MonitorService active;
-    static final String LIVE="live", LOST="missing";
+    static final String LIVE="linx_live", LOST="linx_missing";
     static final long LIMIT=90000;
     final Handler ui=new Handler(Looper.getMainLooper());
     final LinxFrame.Stream data=new LinxFrame.Stream();
@@ -17,7 +17,8 @@ public final class MonitorService extends Service {
     History history;
     String selected="",address="",diagnosis="";
     long started,nextTry;
-    int bad,retries;
+    int bad,retries,total,named,cgm,similar;
+    static final ParcelUuid CGM=ParcelUuid.fromString("0000181f-0000-1000-8000-00805f9b34fb");
     boolean blocked,alert;
     BluetoothLeScanner scanner;
     ScanCallback cb;
@@ -27,7 +28,7 @@ public final class MonitorService extends Service {
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
         super.onCreate();
-        store=getSharedPreferences("private",MODE_PRIVATE);
+        store=getSharedPreferences("linx_test_private",MODE_PRIVATE);
         nm=getSystemService(NotificationManager.class);
         NotificationChannel live=new NotificationChannel(LIVE,"Состояние приёма",NotificationManager.IMPORTANCE_LOW);
         live.setShowBadge(false);nm.createNotificationChannel(live);
@@ -42,7 +43,7 @@ public final class MonitorService extends Service {
         if(!selected.isEmpty()&&!store.getString("name","").equals(selected))selected="";
         if(!selected.isEmpty())restore();
         started=SystemClock.elapsedRealtime();
-        startForeground(1,notification(false,"Запуск Bluetooth"));
+        startForeground(471104,notification(false,"Запуск Bluetooth"));
         active=this;
         scan();ui.post(tick);
         return START_NOT_STICKY;
@@ -59,8 +60,8 @@ public final class MonitorService extends Service {
         if(!name.equals(store.getString("name","")))history=new History();
         selected=name;address=id.substring(split+1);
         store.edit().putString("name",selected).putString("mac",address).putString("rows",history.encode()).apply();
-        restore();started=SystemClock.elapsedRealtime();diagnosis="";
-        nm.notify(1,notification(false,"Жду следующий пакет"));
+        restore();endScan();scan();started=SystemClock.elapsedRealtime();
+        nm.notify(471104,notification(false,"Жду следующий пакет"));
     }
     Notification notification(boolean warning,String label){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MonitorActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
@@ -91,16 +92,28 @@ public final class MonitorService extends Service {
                 @Override public void onScanFailed(int code){ui.post(()->{if(this==cb)failure("Ошибка поиска "+code);});}
                 @Override public void onScanResult(int type,ScanResult r){ui.post(()->{if(this==cb)receive(r);});}
             };
-            ScanFilter filter=new ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString("0000181f-0000-1000-8000-00805f9b34fb")).build();
-            scanner.startScan(Collections.singletonList(filter),new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(),cb);
+            boolean discover=selected.isEmpty();
+            List<ScanFilter> filters=discover?Collections.emptyList():
+                Collections.singletonList(new ScanFilter.Builder().setDeviceAddress(address).build());
+            scanner.startScan(filters,new ScanSettings.Builder().setScanMode(discover?
+                ScanSettings.SCAN_MODE_LOW_LATENCY:ScanSettings.SCAN_MODE_BALANCED).build(),cb);
             diagnosis="";
         }catch(RuntimeException ex){failure("Проверь Bluetooth и разрешения");}
     }
     void receive(ScanResult r){
         if(blocked)return;
         ScanRecord rec=r.getScanRecord();
-        if(rec==null || !LinxFrame.matches(rec.getDeviceName()))return;
+        total++;
+        if(rec==null)return;
         String name=rec.getDeviceName(),mac;
+        if(rec.getServiceUuids()!=null && rec.getServiceUuids().contains(CGM))cgm++;
+        if(name==null)return;
+        named++;
+        if(!LinxFrame.matches(name)){
+            String lower=name.toLowerCase(Locale.ROOT);
+            if(lower.startsWith("linx")||lower.startsWith("aidex")||lower.startsWith("lumiflex"))similar++;
+            return;
+        }
         try{mac=r.getDevice().getAddress();}catch(SecurityException ex){failure("Нет разрешения");return;}
         if(mac==null||mac.equals("02:00:00:00:00:00"))return;
         if(selected.isEmpty()){if(choices.size()<12)choices.add(name+"@"+mac);return;}
@@ -126,11 +139,11 @@ public final class MonitorService extends Service {
         long now=SystemClock.elapsedRealtime();
         boolean current=fresh();
         String brief=selected.isEmpty()?"Поиск датчиков":current?String.format(Locale.getDefault(),"%.1f ммоль/л · %d с назад · тест",data.value/18.0,(now-data.seen)/1000):"Нет свежего отсчёта";
-        nm.notify(1,notification(false,brief));
+        nm.notify(471104,notification(false,brief));
         if(!selected.isEmpty()&&!current&&(blocked || now-(data.seen<0?started:data.seen)>=LIMIT)){
-            if(!alert)nm.notify(2,notification(true,"Проверь связь. Сверь показания с основным устройством."));
+            if(!alert)nm.notify(471105,notification(true,"Проверь связь. Сверь показания с основным устройством."));
             alert=true;
-        }else if(current){nm.cancel(2);alert=false;}
+        }else if(current){nm.cancel(471105);alert=false;}
     }
     final Runnable tick=new Runnable(){
         public void run(){
@@ -146,6 +159,6 @@ public final class MonitorService extends Service {
         }
     };
     @Override public void onDestroy(){
-        active=null;endScan();ui.removeCallbacksAndMessages(null);nm.cancel(2);stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
+        active=null;endScan();ui.removeCallbacksAndMessages(null);nm.cancel(471105);stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

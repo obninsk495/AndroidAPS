@@ -39,10 +39,11 @@ public final class MonitorActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        store=getSharedPreferences("private",MODE_PRIVATE);
+        store=getSharedPreferences("linx_test_private",MODE_PRIVATE);
         ScrollView root=new ScrollView(this);
         root.setBackgroundColor(0xff081725);
         root.setOnApplyWindowInsetsListener((v,in)->{
+            if(Build.VERSION.SDK_INT<30)return in;
             Insets a=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(a.left,a.top,a.right,a.bottom);return in;
         });
@@ -76,6 +77,7 @@ public final class MonitorActivity extends Activity {
         text(box,"Данные хранятся на телефоне. График показывает время приёма. Разрывы оставлены пустыми. При остановке приложения Android уведомления могут не прийти.",14,gray);
     }
     void begin(String name){
+        if(Build.VERSION.SDK_INT<31){error="Для поиска LinX нужен Android 12 или новее";return;}
         error="";pending=name;
         ArrayList<String> need=new ArrayList<>();
         for(String p:new String[]{"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT","android.permission.POST_NOTIFICATIONS"}){
@@ -110,13 +112,17 @@ public final class MonitorActivity extends Activity {
             s==null?"Приём выключен":name.isEmpty()?"Поиск · до 5 минут":"Нет свежего отсчёта");
         String label=s==null?"Проверь последние символы номера на упаковке перед выбором датчика.":
             name.isEmpty()?"Выбери свой датчик из списка":"Фоновый приём · "+s.data.count+" новых · отклонено "+s.bad;
+        if(s!=null&&name.isEmpty()){
+            label="Пакеты BLE "+s.total+" · с именем "+s.named+"\nCGM "+s.cgm+" · похожих "+s.similar+
+                "\n"+(s.choices.isEmpty()?"Оставь экран включённым до 5 минут":"Сверь номер на упаковке и выбери датчик");
+        }
         if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+s.diagnosis;
         if(s!=null&&!s.nm.areNotificationsEnabled())label+="\nУведомления отключены";
         status.setText(error.isEmpty()?label:error);
         String ids=s!=null&&name.isEmpty()?s.choices.toString():"";
         if(!shown.equals(ids)){
             shown=ids;list.removeAllViews();
-            if(!ids.isEmpty())for(String id:s.choices)button(list,id.substring(0,id.indexOf('@')),v->{
+            if(!ids.isEmpty())for(String id:s.choices)button(list,id.substring(0,id.indexOf('@'))+" · …"+id.substring(id.length()-5),v->{
                 if(MonitorService.active==s)s.select(id);
                 render();
             });

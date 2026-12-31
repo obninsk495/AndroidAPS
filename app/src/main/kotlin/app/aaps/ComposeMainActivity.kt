@@ -314,7 +314,7 @@ class ComposeMainActivity : MetroAppCompatActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalSakharokGlass provides glass,
                     app.aaps.ui.compose.main.LocalLinxCheck provides {
-                        startActivity(Intent(this@ComposeMainActivity, app.aaps.linx.LinxActivity::class.java))
+                        startActivity(Intent(this@ComposeMainActivity, app.aaps.linx.MonitorActivity::class.java))
                     }
                 ) { MainContent() }
             } else MainContent()
