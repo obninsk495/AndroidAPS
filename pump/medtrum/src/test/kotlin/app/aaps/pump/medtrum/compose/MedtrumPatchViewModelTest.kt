@@ -513,4 +513,38 @@ internal class MedtrumPatchViewModelTest {
         assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
         verify(service, never()).startPrime()
     }
+
+    @Test fun filledReconnectDoesNotPrimeOrCompleteOnRepeatedStatus() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.FILLED)
+        whenever(medtrumPump.patchPrimed).thenReturn(false)
+        sut.forceMoveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.FILLED)
+        repeat(2) { sut.resumePrimeFromStatus() }
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.SELECT_INSULIN)
+        assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.FILLED)
+        verify(service, never()).startPrime()
+    }
+
+    @Test fun filledCannotAdvanceOnCachedProgressOrRepeatedNext() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.FILLED)
+        sut.forceMoveStep(PatchStep.PRIME)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.FILLED)
+        whenever(medtrumPump.primeProgress).thenReturn(150)
+        repeat(2) { sut.moveAfterPriming() }
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.PRIME)
+        assertThat(sut.setupStep.value).isEqualTo(MedtrumPatchViewModel.SetupStep.ERROR)
+        verify(service, never()).startPrime()
+    }
+
+    @Test fun repeatedReconnectWaitsForConsistentState() {
+        wizardWatchesTheLink()
+        primeFixture(MedtrumPumpState.FILLED)
+        sut.forceMoveStep(PatchStep.RETRY_ACTIVATION_CONNECT)
+        sut.updateSetupStep(MedtrumPatchViewModel.SetupStep.PRIMED)
+        repeat(2) { sut.resumePrimeFromStatus() }
+        assertThat(sut.patchStep.value).isEqualTo(PatchStep.RETRY_ACTIVATION_CONNECT)
+        verify(service, never()).startPrime()
+    }
 }
