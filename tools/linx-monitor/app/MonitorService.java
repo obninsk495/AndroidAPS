@@ -16,6 +16,8 @@ public final class MonitorService extends Service {
     final Set<String> choices=new LinkedHashSet<>();
     final LinxFrame.Diagnostics details=new LinxFrame.Diagnostics();
     long lastPacket=-1;
+    final RadioProbe probe=new RadioProbe();
+    final Map<String,String> signals=new HashMap<>();
     History history;
     String selected="",address="",diagnosis="";
     long started,nextTry;
@@ -39,6 +41,9 @@ public final class MonitorService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null || "stop".equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
         if(active!=null)return START_NOT_STICKY;
+        String sn=intent.getStringExtra("serial");
+        if(sn!=null&&sn.matches("[A-Z0-9]{10,18}"))probe.serial=sn;
+        probe.log(probe.serial.isEmpty()?"Поиск без фильтра номера":"Поиск по номеру");
         selected=intent.getStringExtra("device");
         if(!LinxFrame.matches(selected))selected="";
         history=History.read(store.getString("rows",""));
@@ -60,6 +65,7 @@ public final class MonitorService extends Service {
         int split=id.indexOf('@');
         String name=id.substring(0,split);
         if(!name.equals(store.getString("name","")))history=new History();
+        probe.log("Датчик выбран · жду новый пакет");
         selected=name;address=id.substring(split+1);
         store.edit().putString("name",selected).putString("mac",address).putString("rows",history.encode()).apply();
         restore();endScan();scan();started=SystemClock.elapsedRealtime();
@@ -82,6 +88,7 @@ public final class MonitorService extends Service {
         scanner=null;
     }
     void failure(String why){
+        probe.log(why);
         endScan();diagnosis=why;retries++;
         nextTry=SystemClock.elapsedRealtime()+Math.min(120000,30000*Math.min(retries,4));
     }
@@ -109,6 +116,7 @@ public final class MonitorService extends Service {
         if(rec==null)return;
         String name=rec.getDeviceName(),mac;
         if(rec.getServiceUuids()!=null && rec.getServiceUuids().contains(CGM))cgm++;
+        boolean allowed=probe.observe(name,rec.getBytes(),r.getRssi());
         if(name==null)return;
         named++;
         if(!LinxFrame.matches(name)){
@@ -116,9 +124,14 @@ public final class MonitorService extends Service {
             if(lower.startsWith("linx")||lower.startsWith("aidex")||lower.startsWith("lumiflex"))similar++;
             return;
         }
+        if(!allowed)return;
         try{mac=r.getDevice().getAddress();}catch(SecurityException ex){failure("Нет разрешения");return;}
         if(mac==null||mac.equals("02:00:00:00:00:00"))return;
-        if(selected.isEmpty()){if(choices.size()<12)choices.add(name+"@"+mac);return;}
+        if(selected.isEmpty()){
+            String id=name+"@"+mac;
+            if(choices.size()<12||choices.contains(id)){choices.add(id);signals.put(id,probe.signal);}
+            return;
+        }
         if(!selected.equals(name)||!address.equals(mac))return;
         long now=SystemClock.elapsedRealtime(),at=r.getTimestampNanos()/1000000L;
         try{
@@ -127,15 +140,15 @@ public final class MonitorService extends Service {
             if(!data.accept(f,at,now)){
                 diagnosis="Повтор или устаревший пакет";
                 if(data.conflict){blocked=true;diagnosis="Конфликт данных. Проверь датчик.";endScan();refresh();}
-                return;
+                probe.log(diagnosis);return;
             }
             if(!history.add(System.currentTimeMillis()-(now-at),f.minute,f.mg)){
-                blocked=true;diagnosis="Проверь время телефона и датчика";endScan();refresh();return;
+                blocked=true;diagnosis="Проверь время телефона и датчика";endScan();probe.log(diagnosis);refresh();return;
             }
             store.edit().putString("rows",history.encode()).apply();
             diagnosis="";retries=0;refresh();
         }catch(IllegalArgumentException ex){
-            bad++;diagnosis=ex.getMessage();data.seen=-1;refresh();
+            bad++;diagnosis=ex.getMessage();probe.log(diagnosis);data.seen=-1;refresh();
         }
     }
     boolean fresh(){return !blocked && data.visible(SystemClock.elapsedRealtime());}
@@ -163,6 +176,10 @@ public final class MonitorService extends Service {
         }
     };
     @Override public void onDestroy(){
+        if(active==this){
+            String report="Последний сеанс · BLE "+total+" · CGM "+cgm+"\n"+probe.summary()+"\n"+probe.journal();
+            store.edit().putString("radioReport",report).apply();
+        }
         active=null;endScan();ui.removeCallbacksAndMessages(null);nm.cancel(471105);stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }

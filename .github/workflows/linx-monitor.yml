@@ -1,7 +1,7 @@
 name: AAPS LinX integrated BLE scan
 on:
   push:
-    branches: [sakharok-linx-glass-402]
+    branches: [sakharok-linx-radio-402]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
           set -euo pipefail
           src=app/src/main/java/app/aaps/linx
           mkdir tests classes dex
-          javac -encoding UTF-8 -d tests "$src/LinxFrame.java" tools/linx/FrameTest.java tools/linx-monitor/app/History.java tools/linx-monitor/HistoryTest.java
+          javac -encoding UTF-8 -d tests "$src/LinxFrame.java" tools/linx/FrameTest.java tools/linx-monitor/app/RadioProbe.java tools/linx-monitor/app/History.java tools/linx-monitor/HistoryTest.java
           java -ea -cp tests app.aaps.linx.FrameTest
           java -ea -cp tests app.aaps.linx.HistoryTest
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
@@ -103,7 +103,7 @@ jobs:
           import xml.etree.ElementTree as ET
           labels=[x.get("text") for x in ET.parse("scan.xml").iter("node")]
           print(labels)
-          assert "Остановить" in labels
+          assert "Остановить" in labels and any("Без имени" in x for x in labels)
           PY
           adb shell input keyevent 223
           sleep 12
@@ -131,7 +131,7 @@ jobs:
           import xml.etree.ElementTree as ET
           labels=[x.get("text") for x in ET.parse("end.xml").iter("node")]
           print(labels)
-          assert "Найти датчик" in labels
+          assert "Найти датчик" in labels and any("Последний сеанс" in x for x in labels)
           PY
           adb emu kill || true
 
@@ -160,19 +160,19 @@ jobs:
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           export PATH="$(dirname "$bt"):$PATH"
           keytool -genkeypair -alias trial -keystore "$RUNNER_TEMP/test.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=AAPS LinX trial"
-          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-Glass.apk Sakharok-LinX-unsigned.apk
-          apksigner verify --verbose AAPS-LinX-Glass.apk
-          aapt dump badging AAPS-LinX-Glass.apk > manifest.txt
-          grep "package: name='app.sakharok.linxglass'" manifest.txt
-          aapt dump xmltree AAPS-LinX-Glass.apk AndroidManifest.xml > tree.txt
+          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-Radio.apk Sakharok-LinX-unsigned.apk
+          apksigner verify --verbose AAPS-LinX-Radio.apk
+          aapt dump badging AAPS-LinX-Radio.apk > manifest.txt
+          grep "package: name='app.sakharok.linxradio'" manifest.txt
+          aapt dump xmltree AAPS-LinX-Radio.apk AndroidManifest.xml > tree.txt
           grep 'linx.MonitorActivity' tree.txt
           grep 'linx.MonitorService' tree.txt
-          sha256sum AAPS-LinX-Glass.apk > SHA256SUMS
+          sha256sum AAPS-LinX-Radio.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: AAPS-LinX-Glass
+          name: AAPS-LinX-Radio
           path: |
-            AAPS-LinX-Glass.apk
+            AAPS-LinX-Radio.apk
             SHA256SUMS
           retention-days: 7
 
@@ -186,7 +186,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: AAPS-LinX-Glass
+          name: AAPS-LinX-Radio
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -212,10 +212,10 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 720x1600
           adb shell wm density 360
-          adb install -g AAPS-LinX-Glass.apk
+          adb install -g AAPS-LinX-Radio.apk
           adb logcat -c
-          adb shell monkey -p app.sakharok.linxglass -c android.intent.category.LAUNCHER 1
+          adb shell monkey -p app.sakharok.linxradio -c android.intent.category.LAUNCHER 1
           sleep 20
-          adb shell pidof app.sakharok.linxglass || { adb logcat -d -b crash; exit 1; }
-          adb shell dumpsys activity activities | grep 'app.sakharok.linxglass' | head -10 || true
+          adb shell pidof app.sakharok.linxradio || { adb logcat -d -b crash; exit 1; }
+          adb shell dumpsys activity activities | grep 'app.sakharok.linxradio' | head -10 || true
           adb emu kill || true

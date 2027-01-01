@@ -15,6 +15,9 @@ public final class MonitorActivity extends Activity {
     private final SimpleDateFormat clock=new SimpleDateFormat("HH:mm",Locale.getDefault());
     private TextView status,current,sub,notes,recent,heading;
     private Button start,forget;
+    private EditText serial;
+    private TextView log;
+    private String filter="";
     private LinearLayout list,ranges;
     private Graph graph;
     private SharedPreferences store;
@@ -48,7 +51,7 @@ public final class MonitorActivity extends Activity {
             v.setPadding(a.left,a.top,a.right,a.bottom);return in;
         });
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12),dp(10),dp(12),dp(24));root.addView(box);setContentView(root);
+        box.setPadding(dp(12),dp(10),dp(12),dp(24));root.addView(box);setContentView(root);box.setFocusableInTouchMode(true);box.requestFocus();
         heading=text(box,"LinX  ·  Монитор",22,white);
         text(box,"Тестовый приём · не для терапии",15,0xffffcc83);
         LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);
@@ -57,12 +60,22 @@ public final class MonitorActivity extends Activity {
         sub=text(hero,"",15,white);
         status=text(box,"",15,gray);
         status.setTextIsSelectable(false);
+        serial=new EditText(this);
+        serial.setHint("Серийный номер · необязательно");
+        serial.setTextColor(white);serial.setHintTextColor(gray);
+        serial.setSingleLine(true);serial.setTextSize(15);
+        serial.setMinHeight(dp(50));serial.setSaveEnabled(false);
+        serial.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        serial.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        box.addView(serial,new LinearLayout.LayoutParams(-1,-2));
         start=button(box,"Найти датчик",v->{
             MonitorService s=MonitorService.active;
             if(s==null)begin(store.getString("name",""));
             else {stopService(new Intent(this,MonitorService.class));error="";cached=null;}
         });
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);box.addView(list);
+        log=text(box,"",14,gray);
+        log.setBackground(card(0xff102537));
         ranges=new LinearLayout(this);box.addView(ranges);
         for(int h:new int[]{1,3,6,24}){
             Button b=button(ranges,h+" ч",v->{hours=h;updateRange(ranges);graph.invalidate();});
@@ -90,13 +103,17 @@ public final class MonitorActivity extends Activity {
     void begin(String name){
         if(Build.VERSION.SDK_INT<31){error="Для поиска LinX нужен Android 12 или новее";return;}
         error="";pending=name;
+        filter=name.isEmpty()?serial.getText().toString().trim().toUpperCase(Locale.ROOT):"";
+        if(!filter.isEmpty()&&!filter.matches("[A-Z0-9]{10,18}")){
+            error="Введи 10–18 латинских букв и цифр без префикса или оставь поле пустым";return;
+        }
         ArrayList<String> need=new ArrayList<>();
         for(String p:new String[]{"android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT","android.permission.POST_NOTIFICATIONS"}){
             if(p.endsWith("POST_NOTIFICATIONS")&&Build.VERSION.SDK_INT<33)continue;
             if(checkSelfPermission(p)!=0)need.add(p);
         }
         if(!need.isEmpty()){requestPermissions(need.toArray(new String[0]),44);return;}
-        try{startForegroundService(new Intent(this,MonitorService.class).putExtra("device",name));}
+        try{startForegroundService(new Intent(this,MonitorService.class).putExtra("device",name).putExtra("serial",filter));}
         catch(RuntimeException e){error="Не удалось запустить приём. Проверь разрешения.";}
     }
     @Override public void onRequestPermissionsResult(int code,String[] p,int[] result){
@@ -112,6 +129,9 @@ public final class MonitorActivity extends Activity {
     void render(){
         MonitorService s=MonitorService.active;
         String name=s==null?store.getString("name",""):s.selected;
+        serial.setVisibility(s==null&&name.isEmpty()?View.VISIBLE:View.GONE);
+        String events=s==null?store.getString("radioReport",""):"Журнал · последние события\n"+s.probe.journal();
+        log.setText(events);log.setVisibility(events.isEmpty()?View.GONE:View.VISIBLE);
         boolean live=s!=null&&s.fresh();
         if(s!=null)cached=s.history;
         if(cached==null)cached=History.read(store.getString("rows",""));
@@ -124,7 +144,7 @@ public final class MonitorActivity extends Activity {
         String label=s==null?"Проверь последние символы номера на упаковке перед выбором датчика.":
             name.isEmpty()?"Выбери свой датчик из списка":"Фоновый приём · "+s.data.count+" новых · отклонено "+s.bad;
         if(s!=null&&name.isEmpty()){
-            label="Пакеты BLE "+s.total+" · с именем "+s.named+"\nCGM "+s.cgm+" · похожих "+s.similar+
+            label=(s.probe.serial.isEmpty()?"Все датчики":"По номеру …"+s.probe.serial.substring(s.probe.serial.length()-5))+"\nПакеты BLE "+s.total+" · с именем "+s.named+"\nCGM "+s.cgm+" · похожих "+s.similar+"\n"+s.probe.summary()+
                 "\n"+(s.choices.isEmpty()?"Оставь экран включённым до 5 минут":"Сверь номер на упаковке и выбери датчик");
         }
         if(s!=null&&!name.isEmpty()){
@@ -134,6 +154,7 @@ public final class MonitorActivity extends Activity {
                 if(s.details.status>=0)label+="\n"+s.details.describe();
             }
         }
+        if(s!=null&&!name.isEmpty()&&!s.probe.signal.isEmpty())label+="\nПоследний сигнал "+s.probe.signal;
         if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+(s.diagnosis.equals("Статус датчика 8")?
             "Код 8 не расшифрован. Показание исключено.":s.diagnosis);
         status.setTextColor(s!=null&&!s.diagnosis.isEmpty()?0xffffcd8a:gray);
@@ -142,10 +163,10 @@ public final class MonitorActivity extends Activity {
         recent.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);
         if(s!=null&&!s.nm.areNotificationsEnabled())label+="\nУведомления отключены";
         status.setText(error.isEmpty()?label:error);
-        String ids=s!=null&&name.isEmpty()?s.choices.toString():"";
+        String ids=s!=null&&name.isEmpty()?s.choices.toString()+s.signals.toString():"";
         if(!shown.equals(ids)){
             shown=ids;list.removeAllViews();
-            if(!ids.isEmpty())for(String id:s.choices)button(list,id.substring(0,id.indexOf('@'))+" · …"+id.substring(id.length()-5),v->{
+            if(!ids.isEmpty())for(String id:s.choices)button(list,id.substring(0,id.indexOf('@'))+" · …"+id.substring(id.length()-5)+"\n"+s.signals.get(id),v->{
                 if(MonitorService.active==s)s.select(id);
                 render();
             });

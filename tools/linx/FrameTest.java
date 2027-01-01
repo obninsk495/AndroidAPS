@@ -11,6 +11,19 @@ public final class FrameTest {
         byte[] ref=bytes("02010603021f1817ff5900605401001f5c803e54803a4e803600007eaedd011309416944455820582d3232323232413257433808ff590000f4058a360000");
         reject(ref,"AiDEX X-22222A2WC8","Статус");
         byte[] b=bytes("02010603021f1817ff59007d0000001f68803e54803a4e80360000e1d9a83210094c696e582d31323334353637383930");
+        RadioProbe probe=new RadioProbe();
+        probe.serial="1234567890";
+        byte[] anon=Arrays.copyOf(b,31);
+        assert RadioProbe.shape(anon);
+        assert !probe.observe(null,anon,-65) && probe.anonymous==1;
+        assert !probe.observe("AiDEX X-1234567891",b,-51) && probe.other==1;
+        assert probe.observe("AiDEX X-1234567890",b,-72) && probe.signal.startsWith("-72");
+        assert !probe.observe("Unknown-1234567890",b,-44) && probe.partial==1;
+        for(int i=0;i<31;i++)assert !RadioProbe.shape(Arrays.copyOf(anon,i));
+        for(int i=0;i<12;i++)probe.log("event "+i);
+        assert probe.events.size()==8 && probe.events.getFirst().endsWith("event 11");
+        assert !probe.journal().contains(probe.serial);
+        System.out.println("PASS: anonymous structure, serial filter, RSSI and journal");
         LinxFrame.Diagnostics d=new LinxFrame.Diagnostics();
         try { LinxFrame.parse(ref,"AiDEX X-22222A2WC8",d);throw new AssertionError(); }
         catch(IllegalArgumentException ex){assert d.status==1 && d.valid && d.quality==62;}

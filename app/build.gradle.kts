@@ -80,9 +80,9 @@ android {
     productFlavors {
         create("full") {
             isDefault = true
-            applicationId = "app.sakharok.linxglass"
+            applicationId = "app.sakharok.linxradio"
             dimension = "standard"
-            resValue("string", "app_name", "AAPS LinX Glass")
+            resValue("string", "app_name", "AAPS LinX Radio")
             versionName = Versions.appVersion
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
             manifestPlaceholders["appIconRound"] = "@mipmap/ic_launcher_round"
