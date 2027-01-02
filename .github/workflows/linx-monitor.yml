@@ -1,7 +1,7 @@
-name: AAPS LinX integrated BLE scan
+name: AAPS LinX Diagnostic
 on:
   push:
-    branches: [sakharok-linx-compare-402]
+    branches: [sakharok-linx-diagnostic-402]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,8 +21,9 @@ jobs:
           set -euo pipefail
           src=app/src/main/java/app/aaps/linx
           mkdir tests classes dex
-          javac -encoding UTF-8 -d tests "$src/LinxFrame.java" "$src/BroadcastComparison.java" tools/linx/FrameTest.java tools/linx-monitor/app/RadioProbe.java tools/linx-monitor/app/History.java tools/linx-monitor/HistoryTest.java
+          javac -encoding UTF-8 -d tests "$src/LinxFrame.java" "$src/BroadcastComparison.java" tools/linx/FrameTest.java tools/linx/DiagnosticTest.java tools/linx-monitor/app/PacketStats.java tools/linx-monitor/app/RadioProbe.java tools/linx-monitor/app/History.java tools/linx-monitor/HistoryTest.java
           java -ea -cp tests app.aaps.linx.FrameTest
+          java -ea -cp tests app.aaps.linx.DiagnosticTest
           java -ea -cp tests app.aaps.linx.HistoryTest
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           export PATH="$(dirname "$bt"):$PATH"
@@ -34,16 +35,16 @@ jobs:
           zip -qj raw.apk dex/classes.dex
           zipalign -f 4 raw.apk aligned.apk
           keytool -genkeypair -alias diagnostic -keystore "$RUNNER_TEMP/check.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=Sakharok LinX test"
-          apksigner sign --ks "$RUNNER_TEMP/check.p12" --ks-pass pass:testOnly --out LinX-Monitor.apk aligned.apk
-          apksigner verify --verbose --print-certs LinX-Monitor.apk
-          aapt dump permissions LinX-Monitor.apk
-          sha256sum LinX-Monitor.apk > SHA256SUMS
+          apksigner sign --ks "$RUNNER_TEMP/check.p12" --ks-pass pass:testOnly --out LinX-Diagnostic-Monitor.apk aligned.apk
+          apksigner verify --verbose --print-certs LinX-Diagnostic-Monitor.apk
+          aapt dump permissions LinX-Diagnostic-Monitor.apk
+          sha256sum LinX-Diagnostic-Monitor.apk > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: LinX-Monitor
+          name: LinX-Diagnostic-Monitor
           path: |
-            LinX-Monitor.apk
+            LinX-Diagnostic-Monitor.apk
             SHA256SUMS
           retention-days: 7
   smoke:
@@ -56,7 +57,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: LinX-Monitor
+          name: LinX-Diagnostic-Monitor
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -80,11 +81,11 @@ jobs:
           timeout 180 adb wait-for-device || { tail "$RUNNER_TEMP/avd.log"; exit 1; }
           for i in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 3; done
           adb shell input keyevent 82
-          adb install -g LinX-Monitor.apk
+          adb install -g LinX-Diagnostic-Monitor.apk
           adb logcat -c
           adb shell wm size 720x1600
           adb shell wm density 360
-          adb shell am start -W -n app.sakharok.linxmonitor/app.aaps.linx.MonitorActivity
+          adb shell am start -W -n app.sakharok.linxdiagnosticmonitor/app.aaps.linx.MonitorActivity
           sleep 5
           adb shell uiautomator dump /sdcard/window.xml
           adb pull /sdcard/window.xml .
@@ -107,12 +108,12 @@ jobs:
           PY
           adb shell input keyevent 223
           sleep 12
-          adb shell dumpsys activity services app.sakharok.linxmonitor > /tmp/fgs.log
+          adb shell dumpsys activity services app.sakharok.linxdiagnosticmonitor > /tmp/fgs.log
           grep -i 'isForeground=true' /tmp/fgs.log
           adb shell input keyevent 224
           sleep 2
           adb shell wm dismiss-keyguard
-          adb shell am start -W -n app.sakharok.linxmonitor/app.aaps.linx.MonitorActivity
+          adb shell am start -W -n app.sakharok.linxdiagnosticmonitor/app.aaps.linx.MonitorActivity
           sleep 4
           adb shell uiautomator dump /sdcard/resume.xml
           adb pull /sdcard/resume.xml .
@@ -160,19 +161,19 @@ jobs:
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           export PATH="$(dirname "$bt"):$PATH"
           keytool -genkeypair -alias trial -keystore "$RUNNER_TEMP/test.p12" -storepass testOnly -keyalg RSA -validity 365 -dname "CN=AAPS LinX trial"
-          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-Compare.apk Sakharok-LinX-unsigned.apk
-          apksigner verify --verbose AAPS-LinX-Compare.apk
-          aapt dump badging AAPS-LinX-Compare.apk > manifest.txt
-          grep "package: name='app.sakharok.linxcompare'" manifest.txt
-          aapt dump xmltree AAPS-LinX-Compare.apk AndroidManifest.xml > tree.txt
+          apksigner sign --ks "$RUNNER_TEMP/test.p12" --ks-pass pass:testOnly --out AAPS-LinX-Diagnostic.apk Sakharok-LinX-unsigned.apk
+          apksigner verify --verbose AAPS-LinX-Diagnostic.apk
+          aapt dump badging AAPS-LinX-Diagnostic.apk > manifest.txt
+          grep "package: name='app.sakharok.linxdiagnostic'" manifest.txt
+          aapt dump xmltree AAPS-LinX-Diagnostic.apk AndroidManifest.xml > tree.txt
           grep 'linx.MonitorActivity' tree.txt
           grep 'linx.MonitorService' tree.txt
-          sha256sum AAPS-LinX-Compare.apk > SHA256SUMS
+          sha256sum AAPS-LinX-Diagnostic.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: AAPS-LinX-Compare
+          name: AAPS-LinX-Diagnostic
           path: |
-            AAPS-LinX-Compare.apk
+            AAPS-LinX-Diagnostic.apk
             SHA256SUMS
           retention-days: 7
 
@@ -186,7 +187,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: AAPS-LinX-Compare
+          name: AAPS-LinX-Diagnostic
       - name: Launch an isolated copy on a clean emulator
         run: |
           set -euo pipefail
@@ -212,10 +213,10 @@ jobs:
           adb shell input keyevent 82
           adb shell wm size 720x1600
           adb shell wm density 360
-          adb install -g AAPS-LinX-Compare.apk
+          adb install -g AAPS-LinX-Diagnostic.apk
           adb logcat -c
-          adb shell monkey -p app.sakharok.linxcompare -c android.intent.category.LAUNCHER 1
+          adb shell monkey -p app.sakharok.linxdiagnostic -c android.intent.category.LAUNCHER 1
           sleep 20
-          adb shell pidof app.sakharok.linxcompare || { adb logcat -d -b crash; exit 1; }
-          adb shell dumpsys activity activities | grep 'app.sakharok.linxcompare' | head -10 || true
+          adb shell pidof app.sakharok.linxdiagnostic || { adb logcat -d -b crash; exit 1; }
+          adb shell dumpsys activity activities | grep 'app.sakharok.linxdiagnostic' | head -10 || true
           adb emu kill || true

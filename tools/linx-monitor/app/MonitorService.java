@@ -15,6 +15,7 @@ public final class MonitorService extends Service {
     final LinxFrame.Stream data=new LinxFrame.Stream();
     final Set<String> choices=new LinkedHashSet<>();
     final LinxFrame.Diagnostics details=new LinxFrame.Diagnostics();
+    final PacketStats stats=new PacketStats();
     long lastPacket=-1;
     final BroadcastComparison.Session comparisonSession=new BroadcastComparison.Session();
     final RadioProbe probe=new RadioProbe();
@@ -138,10 +139,12 @@ public final class MonitorService extends Service {
         try{
             lastPacket=at;
             LinxFrame f;
-            try {f=LinxFrame.parse(rec.getBytes(),name,details);}
-            finally {comparisonSession.observe(details.comparison,at,now);}
+            byte[] packet=rec.getBytes();
+            try {f=LinxFrame.parse(packet,name,details);}
+            finally {stats.observe(packet,details);comparisonSession.observe(details.comparison,at,now);}
             if(!data.accept(f,at,now)){
-                diagnosis="Повтор или устаревший пакет";
+                diagnosis=at<0||at>now||now-at>15000||at<data.seen?"Запоздалый пакет":
+                    f.minute<data.last?"Минута уменьшилась":"Повтор минуты";
                 if(data.conflict){blocked=true;diagnosis="Конфликт данных. Проверь датчик.";endScan();refresh();}
                 probe.log(diagnosis);return;
             }
@@ -152,6 +155,9 @@ public final class MonitorService extends Service {
             diagnosis="";retries=0;refresh();
         }catch(IllegalArgumentException ex){
             bad++;diagnosis=ex.getMessage();probe.log(diagnosis);data.seen=-1;refresh();
+        } finally {
+            stats.reason=diagnosis.isEmpty()?"Принят":diagnosis;
+            if(details.comparison!=null)stats.reason+="\n"+details.comparison.describe().split("\\n")[0];
         }
     }
     boolean fresh(){return !blocked && data.visible(SystemClock.elapsedRealtime());}
@@ -181,6 +187,7 @@ public final class MonitorService extends Service {
     @Override public void onDestroy(){
         if(active==this){
             String report="Последний сеанс · BLE "+total+" · CGM "+cgm+"\n"+probe.summary()+"\n"+probe.journal();
+            if(stats.packets>0)report=stats.report();
             store.edit().putString("radioReport",report).apply();
         }
         active=null;endScan();ui.removeCallbacksAndMessages(null);nm.cancel(471105);stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();

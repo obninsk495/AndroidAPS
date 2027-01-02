@@ -17,7 +17,7 @@ public final class MonitorActivity extends Activity {
     private Button start,forget;
     private EditText serial;
     private TextView log,comparison;
-    private Button verify;
+    private Button verify,reportButton;
     private String filter="";
     private LinearLayout list,ranges;
     private Graph graph;
@@ -54,7 +54,7 @@ public final class MonitorActivity extends Activity {
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12),dp(10),dp(12),dp(24));root.addView(box);setContentView(root);box.setFocusableInTouchMode(true);box.requestFocus();
         heading=text(box,"LinX  ·  Монитор",22,white);
-        text(box,"Тестовый приём · не для терапии",15,0xffffcc83);
+        text(box,"Diagnostic · не для терапии",15,0xffffcc83);
         LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);
         hero.setBackground(card(0xff102f40));box.addView(hero);
         current=text(hero,"—",34,mint);
@@ -79,6 +79,12 @@ public final class MonitorActivity extends Activity {
             else {stopService(new Intent(this,MonitorService.class));error="";cached=null;}
         });
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);box.addView(list);
+        reportButton=button(box,"Отчёт за сеанс",v->{
+            MonitorService active=MonitorService.active;
+            String report=active==null?store.getString("radioReport",""):active.stats.report();
+            new AlertDialog.Builder(this).setTitle("Локальный отчёт")
+                .setMessage(report).setPositiveButton("Закрыть",null).show();
+        });
         log=text(box,"",14,gray);
         log.setBackground(card(0xff102537));
         ranges=new LinearLayout(this);box.addView(ranges);
@@ -159,6 +165,7 @@ public final class MonitorActivity extends Activity {
         String name=s==null?store.getString("name",""):s.selected;
         serial.setVisibility(s==null&&name.isEmpty()?View.VISIBLE:View.GONE);
         String events=s==null?store.getString("radioReport",""):"Журнал · последние события\n"+s.probe.journal();
+        reportButton.setVisibility((s==null?!events.isEmpty():s.stats.packets>0)?View.VISIBLE:View.GONE);
         log.setText(events);log.setVisibility(events.isEmpty()?View.GONE:View.VISIBLE);
         boolean live=s!=null&&s.fresh();
         if(s!=null)cached=s.history;
@@ -183,16 +190,19 @@ public final class MonitorActivity extends Activity {
             }
         }
         if(s!=null&&!name.isEmpty()&&!s.probe.signal.isEmpty())label+="\nПоследний сигнал "+s.probe.signal;
-        if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+(s.diagnosis.equals("Статус датчика 8")?
-            "Байт 2 = 8 · показание исключено.":s.diagnosis);
+        if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+s.diagnosis;
+        if(s!=null && s.stats.packets>0)label+="\n"+s.stats.summary();
         BroadcastComparison diag=s==null?null:s.details.comparison;
         boolean canCompare=diag!=null&&!s.blocked&&s.comparisonSession.eligible(diag,SystemClock.elapsedRealtime());
         comparison.setVisibility(diag==null?View.GONE:View.VISIBLE);
         verify.setVisibility(canCompare?View.VISIBLE:View.GONE);
         if(diag!=null){
-            String strict=s.diagnosis.isEmpty()?"Основной разбор · принят":"Основной разбор · исключён";
+            String strict=s.stats.reason.startsWith("Принят")?"Основной разбор · принят":"Основной разбор · исключён";
+            String why=s.blocked?"приём остановлен":!diag.decoded()?"пакет не разобран":
+                s.comparisonSession.result.equals("Конфликт одной минуты")?"конфликт данных":
+                s.comparisonSession.result.equals("Запоздалый пакет")?"запоздалый пакет":"нет свежей минуты";
             comparison.setText(strict+"\n"+diag.describe()+"\n"+s.comparisonSession.summary()
-                +(canCompare?"":"\nСверка недоступна · жду свежий пакет"));
+                +(canCompare?"":"\nСверка недоступна · "+why));
         }
         status.setTextColor(s!=null&&!s.diagnosis.isEmpty()?0xffffcd8a:gray);
         graph.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);

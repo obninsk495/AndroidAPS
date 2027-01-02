@@ -9,7 +9,7 @@ public final class FrameTest {
     }
     public static void main(String[] args){
         byte[] ref=bytes("02010603021f1817ff5900605401001f5c803e54803a4e803600007eaedd011309416944455820582d3232323232413257433808ff590000f4058a360000");
-        reject(ref,"AiDEX X-22222A2WC8","Статус");
+        reject(ref,"AiDEX X-22222A2WC8","Байт 2 не равен нулю");
         byte[] b=bytes("02010603021f1817ff59007d0000001f68803e54803a4e80360000e1d9a83210094c696e582d31323334353637383930");
         RadioProbe probe=new RadioProbe();
         probe.serial="1234567890";
@@ -54,7 +54,7 @@ public final class FrameTest {
         catch(IllegalArgumentException expected){assert d.comparison==null;}
         try {LinxFrame.parse(eight,"LinX-1111111111",d);throw new AssertionError();}
         catch(IllegalArgumentException expected){assert d.comparison==null;}
-        System.out.println("PASS: comparison, 8/9, fallback, identity, CRC, replay, conflict, expiry");
+        System.out.println("PASS: comparison, 8 and corrupted 9, fallback, identity, CRC, replay, conflict, expiry");
         LinxFrame f=LinxFrame.parse(b,NAME,d);
         assert !d.comparison.shortOffset&&d.comparison.sameFields;
         assert d.status==0 && d.valid && d.quality==62;
