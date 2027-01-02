@@ -30,7 +30,33 @@ public final class FrameTest {
         byte[] eight=bytes("02010603021f1817ff59007d0008001f68803e54803a4e80360000077df8d110094c696e582d31323334353637383930");
         try {LinxFrame.parse(eight,NAME,d);throw new AssertionError();}
         catch(IllegalArgumentException ex){assert d.status==8 && d.valid && d.quality==62 && ex.getMessage().endsWith(" 8");}
+        BroadcastComparison x=d.comparison;
+        assert x.decoded()&&x.shortOffset&&x.sameFields&&x.offset==125;
+        assert x.compare("5,8").startsWith("Совпало")&&x.compare("5.7").startsWith("Не ");
+        assert x.compare("NaN").startsWith("Введи");
+        BroadcastComparison.Session session=new BroadcastComparison.Session();
+        session.observe(x,1000,1000);
+        session.observe(x,89000,89000);
+        assert session.unique==1 && session.repeats==1 && !session.eligible(x,91000);
+        byte[] body=Arrays.copyOfRange(eight,11,31);
+        body[2]=9;
+        assert BroadcastComparison.decode(body,0,104).shortOffset;
+        body[5]=105;
+        session.observe(BroadcastComparison.decode(body,0,105),90000,90000);
+        assert !session.eligible(x,90000);
+        body[6]=3;
+        assert BroadcastComparison.decode(body,0,873).lowByte;
+        body[5]=0;
+        assert !BroadcastComparison.decode(body,0,0).decoded();
+        assert BroadcastComparison.decode(new byte[6],0,0)==null;
+        byte[] damaged=eight.clone();damaged[13]=9;
+        try {LinxFrame.parse(damaged,NAME,d);throw new AssertionError();}
+        catch(IllegalArgumentException expected){assert d.comparison==null;}
+        try {LinxFrame.parse(eight,"LinX-1111111111",d);throw new AssertionError();}
+        catch(IllegalArgumentException expected){assert d.comparison==null;}
+        System.out.println("PASS: comparison, 8/9, fallback, identity, CRC, replay, conflict, expiry");
         LinxFrame f=LinxFrame.parse(b,NAME,d);
+        assert !d.comparison.shortOffset&&d.comparison.sameFields;
         assert d.status==0 && d.valid && d.quality==62;
         try {LinxFrame.parse(new byte[0],NAME,d);throw new AssertionError();}
         catch(IllegalArgumentException ex){assert d.describe().isEmpty();}

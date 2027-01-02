@@ -16,7 +16,8 @@ public final class MonitorActivity extends Activity {
     private TextView status,current,sub,notes,recent,heading;
     private Button start,forget;
     private EditText serial;
-    private TextView log;
+    private TextView log,comparison;
+    private Button verify;
     private String filter="";
     private LinearLayout list,ranges;
     private Graph graph;
@@ -60,6 +61,10 @@ public final class MonitorActivity extends Activity {
         sub=text(hero,"",15,white);
         status=text(box,"",15,gray);
         status.setTextIsSelectable(false);
+        comparison=text(box,"",15,white);
+        comparison.setBackground(card(0xff13394b));
+        verify=button(box,"Сверить с Juggluco NG",v->compareNow());
+        comparison.setVisibility(View.GONE);verify.setVisibility(View.GONE);
         serial=new EditText(this);
         serial.setHint("Серийный номер · необязательно");
         serial.setTextColor(white);serial.setHintTextColor(gray);
@@ -126,6 +131,29 @@ public final class MonitorActivity extends Activity {
     @Override public void onStart(){super.onStart();cached=null;ui.post(tick);}
     @Override public void onStop(){ui.removeCallbacks(tick);super.onStop();}
     String mg(int n){return String.format(Locale.getDefault(),"%.1f",n/18.0);}
+    void compareNow(){
+        MonitorService s=MonitorService.active;
+        if(s==null||s.blocked)return;
+        final BroadcastComparison frozen=s.details.comparison;
+        if(!s.comparisonSession.eligible(frozen,SystemClock.elapsedRealtime()))return;
+        String stamp=new SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(
+            new Date(System.currentTimeMillis()-(SystemClock.elapsedRealtime()-s.lastPacket)));
+        EditText input=new EditText(this);
+        input.setSingleLine(true);input.setHint("ммоль/л");input.setSaveEnabled(false);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        new AlertDialog.Builder(this).setTitle("Сверка · минута "+frozen.offset)
+            .setMessage("Пакет получен в "+stamp+". Введи показание Juggluco NG за тот же момент. Ввод не сохраняется.")
+            .setView(input).setNegativeButton("Отмена",null)
+            .setPositiveButton("Сравнить",(d,n)->{
+                String result=MonitorService.active==s&&!s.blocked&&s.details.comparison!=null&&
+                    s.comparisonSession.eligible(frozen,SystemClock.elapsedRealtime())?
+                    frozen.compare(input.getText().toString()):"Пакет сменился или устарел. Повтори сверку.";
+                new AlertDialog.Builder(this).setTitle("Сверка · "+stamp)
+                    .setMessage(result+"\n\nЭто тест декодирования. Время приёма может отличаться от времени измерения. Не для терапии.")
+                    .setPositiveButton("Закрыть",null).show();
+            }).show();
+    }
     void render(){
         MonitorService s=MonitorService.active;
         String name=s==null?store.getString("name",""):s.selected;
@@ -156,7 +184,16 @@ public final class MonitorActivity extends Activity {
         }
         if(s!=null&&!name.isEmpty()&&!s.probe.signal.isEmpty())label+="\nПоследний сигнал "+s.probe.signal;
         if(s!=null&&!s.diagnosis.isEmpty())label+="\n"+(s.diagnosis.equals("Статус датчика 8")?
-            "Код 8 не расшифрован. Показание исключено.":s.diagnosis);
+            "Байт 2 = 8 · показание исключено.":s.diagnosis);
+        BroadcastComparison diag=s==null?null:s.details.comparison;
+        boolean canCompare=diag!=null&&!s.blocked&&s.comparisonSession.eligible(diag,SystemClock.elapsedRealtime());
+        comparison.setVisibility(diag==null?View.GONE:View.VISIBLE);
+        verify.setVisibility(canCompare?View.VISIBLE:View.GONE);
+        if(diag!=null){
+            String strict=s.diagnosis.isEmpty()?"Основной разбор · принят":"Основной разбор · исключён";
+            comparison.setText(strict+"\n"+diag.describe()+"\n"+s.comparisonSession.summary()
+                +(canCompare?"":"\nСверка недоступна · жду свежий пакет"));
+        }
         status.setTextColor(s!=null&&!s.diagnosis.isEmpty()?0xffffcd8a:gray);
         graph.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);
         ranges.setVisibility(cached.rows.isEmpty()?View.GONE:View.VISIBLE);

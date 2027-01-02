@@ -16,6 +16,7 @@ public final class MonitorService extends Service {
     final Set<String> choices=new LinkedHashSet<>();
     final LinxFrame.Diagnostics details=new LinxFrame.Diagnostics();
     long lastPacket=-1;
+    final BroadcastComparison.Session comparisonSession=new BroadcastComparison.Session();
     final RadioProbe probe=new RadioProbe();
     final Map<String,String> signals=new HashMap<>();
     History history;
@@ -136,7 +137,9 @@ public final class MonitorService extends Service {
         long now=SystemClock.elapsedRealtime(),at=r.getTimestampNanos()/1000000L;
         try{
             lastPacket=at;
-            LinxFrame f=LinxFrame.parse(rec.getBytes(),name,details);
+            LinxFrame f;
+            try {f=LinxFrame.parse(rec.getBytes(),name,details);}
+            finally {comparisonSession.observe(details.comparison,at,now);}
             if(!data.accept(f,at,now)){
                 diagnosis="Повтор или устаревший пакет";
                 if(data.conflict){blocked=true;diagnosis="Конфликт данных. Проверь датчик.";endScan();refresh();}

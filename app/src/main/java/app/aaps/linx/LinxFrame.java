@@ -18,11 +18,12 @@ final class LinxFrame {
     // Parse individual AD elements. Android's manufacturer map may overwrite the first 0059 element.
     static final class Diagnostics {
         int status=-1,quality=-1;
+        BroadcastComparison comparison;
         boolean valid;
-        void clear(){status=quality=-1;valid=false;}
+        void clear(){comparison=null;status=quality=-1;valid=false;}
         String describe(){
             if(status<0)return "";
-            return "CRC ✓   ·   статус "+status+"\nФлаг valid "+(valid?1:0)+"   ·   поле quality "+quality;
+            return "CRC ✓   ·   байт 2 = "+status+"\nФлаг valid "+(valid?1:0)+"   ·   поле quality "+quality;
         }
     }
     static LinxFrame parse(byte[] packet, String selected) {
@@ -64,6 +65,7 @@ final class LinxFrame {
         check(crc==dword(packet,offset+16),"Ошибка контрольной суммы");
         int minute=word(packet,offset), raw=word(packet,offset+5), mg=raw&1023;
         if(details!=null){
+            details.comparison=BroadcastComparison.decode(packet,offset,mg);
             details.status=u(packet,offset+2);
             details.quality=u(packet,offset+7);
             details.valid=(raw&0x8000)!=0;
